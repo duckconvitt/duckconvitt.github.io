@@ -3,23 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Duc Hoang — Bio &amp; Links</title>
+  <title>Duc Hoang — duckchess</title>
+  <meta name="description" content="Duc Hoang — Tải duckchess Windows, Android APK &amp; Web Phân tích cờ vua AI trực tuyến." />
   <link rel="icon" type="image/jpeg" href="avatar.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      min-height: 100%;
     }
 
     body {
       min-height: 100vh;
-      background: #0d0f0d;
-      color: #f5f5f5;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100dvh;
+      background: #c8d99b url("bg-poster.jpg") center center / cover no-repeat fixed;
+      color: #16231b;
+      font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
       justify-content: center;
-      padding: 52px 18px 40px;
+      padding: 46px 16px 64px;
       position: relative;
       overflow-x: hidden;
     }
@@ -30,15 +40,7 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
-      z-index: -2;
-      pointer-events: none;
-    }
-
-    .bg-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(10, 12, 10, 0.50);
-      backdrop-filter: blur(1px);
+      object-position: center center;
       z-index: -1;
       pointer-events: none;
     }
@@ -47,234 +49,568 @@
       position: fixed;
       top: 14px;
       right: 14px;
-      z-index: 10;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      background: rgba(15, 18, 15, 0.65);
+      z-index: 20;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      background: rgba(18, 56, 42, 0.78);
       color: #ffffff;
-      border-radius: 999px;
-      padding: 7px 13px;
-      font-size: 12px;
-      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       backdrop-filter: blur(6px);
-      transition: background 0.15s ease, transform 0.15s ease;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+      transition: transform 0.15s ease, background 0.15s ease;
     }
 
     .sound-btn:hover {
-      background: rgba(25, 30, 25, 0.85);
-      transform: translateY(-1px);
+      background: rgba(14, 47, 34, 0.94);
+      transform: scale(1.05);
+    }
+
+    .sound-btn svg {
+      width: 17px;
+      height: 17px;
+      fill: currentColor;
     }
 
     .container {
       width: 100%;
-      max-width: 460px;
+      max-width: 576px;
       display: flex;
       flex-direction: column;
+    }
+
+    /* Profile Header Row — matches Beacons horizontal layout */
+    .profile-header {
+      display: flex;
       align-items: center;
-      text-align: center;
+      gap: 16px;
+      margin-bottom: 18px;
+      padding-left: 2px;
     }
 
     .avatar-wrap {
-      width: 98px;
-      height: 98px;
+      width: 74px;
+      height: 74px;
+      flex-shrink: 0;
       border-radius: 50%;
-      background: #171b14;
-      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: #0c0e0c;
       overflow: hidden;
-      margin-bottom: 14px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.24);
     }
 
     .avatar-wrap img {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      display: block;
     }
 
-    h1 {
-      font-size: 21px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
-      margin-bottom: 6px;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
-    }
-
-    .subtitle {
-      font-size: 14px;
-      color: #e4e8e1;
-      margin-bottom: 26px;
-      line-height: 1.45;
-      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
-    }
-
-    .section {
-      width: 100%;
+    .profile-meta {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      margin-bottom: 24px;
+      align-items: flex-start;
+      gap: 7px;
     }
 
-    .section-label {
-      font-size: 11px;
+    .profile-name {
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1.25;
+      color: #18251d;
+      letter-spacing: -0.1px;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    .social-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .social-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #121c16;
+      text-decoration: none;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+
+    .social-link:hover {
+      transform: translateY(-1.5px) scale(1.06);
+      opacity: 0.78;
+    }
+
+    .social-link svg {
+      width: 21px;
+      height: 21px;
+      fill: currentColor;
+      display: block;
+    }
+
+    /* Beacons 3D Card Styling (forest green + white border + golden amber lip) */
+    .beacons-surface {
+      border-radius: 14px;
+      border: 1.8px solid #ffffff;
+      box-shadow:
+        0 5px 0 #f2b627,
+        0 6.6px 0 #ffffff,
+        0 12px 24px rgba(0, 0, 0, 0.20);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+
+    /* Collapsible Group Header: DUCKCHESS */
+    .group-toggle {
+      width: 100%;
+      min-height: 54px;
+      padding: 8px 18px;
+      background: rgba(20, 59, 44, 0.90);
+      backdrop-filter: blur(5px);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-family: inherit;
+      margin-bottom: 15px;
+      user-select: none;
+    }
+
+    .group-toggle:hover {
+      background: rgba(16, 52, 38, 0.96);
+    }
+
+    .group-toggle:active {
+      transform: translateY(2px);
+      box-shadow:
+        0 3px 0 #f2b627,
+        0 4.6px 0 #ffffff,
+        0 8px 16px rgba(0, 0, 0, 0.18);
+    }
+
+    .group-logo {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .group-title {
+      font-size: 15px;
       font-weight: 700;
-      letter-spacing: 1.4px;
+      letter-spacing: 0.45px;
       text-transform: uppercase;
-      color: #d6dcd2;
-      margin-bottom: 2px;
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+      text-align: center;
+      flex: 1;
     }
 
-    .pill-btn {
+    .group-chevron {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .group-chevron svg {
+      width: 18px;
+      height: 18px;
+      stroke: #ffffff;
+      stroke-width: 2.1;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .group-toggle[aria-expanded="false"] .group-chevron {
+      transform: rotate(180deg);
+    }
+
+    /* Collapsible Cards Wrapper */
+    .cards-panel {
+      display: grid;
+      grid-template-rows: 1fr;
+      transition: grid-template-rows 0.26s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.22s ease;
+      opacity: 1;
+    }
+
+    .cards-panel.is-collapsed {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .cards-inner {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-bottom: 10px;
+    }
+
+    /* Individual Link Card */
+    .link-card-wrap {
       position: relative;
       display: flex;
       align-items: center;
-      justify-content: center;
+    }
+
+    .link-card {
       width: 100%;
-      min-height: 54px;
-      padding: 10px 54px;
-      background: rgba(255, 255, 255, 0.94);
-      color: #111111;
+      min-height: 102px;
+      padding: 16px 46px 16px 18px;
+      background: rgba(13, 47, 34, 0.96);
+      color: #ffffff;
       text-decoration: none;
-      border-radius: 999px;
-      font-size: 15px;
-      font-weight: 600;
-      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+      display: flex;
+      align-items: center;
+      gap: 14px;
     }
 
-    .pill-btn:hover {
-      transform: translateY(-2px);
-      background: #ffffff;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+    .link-card:hover {
+      background: rgba(16, 56, 41, 0.99);
+      transform: translateY(-1.5px);
+      box-shadow:
+        0 6.5px 0 #f2b627,
+        0 8.1px 0 #ffffff,
+        0 14px 28px rgba(0, 0, 0, 0.24);
     }
 
-    .pill-btn:active {
-      transform: scale(0.985);
+    .link-card:active {
+      transform: translateY(2px);
+      box-shadow:
+        0 3px 0 #f2b627,
+        0 4.6px 0 #ffffff,
+        0 8px 16px rgba(0, 0, 0, 0.18);
     }
 
-    .pill-icon {
-      position: absolute;
-      left: 8px;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      border: 1.8px solid #161616;
-      background: #ffffff;
+    .card-badge {
+      width: 56px;
+      height: 56px;
+      border-radius: 13px;
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.10), 0 4px 10px rgba(0, 0, 0, 0.28);
     }
 
-    .pill-icon img {
-      width: 78%;
-      height: 78%;
-      object-fit: contain;
+    .badge-win {
+      background: linear-gradient(145deg, #0a2342 0%, #061529 100%);
     }
 
-    .pill-icon svg {
-      width: 20px;
-      height: 20px;
-      fill: #111111;
+    .badge-android {
+      background: linear-gradient(145deg, #0a2a1f 0%, #061912 100%);
     }
 
-    .footer {
-      margin-top: 14px;
-      font-size: 12px;
-      color: #cfd5cb;
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+    .badge-web {
+      background: linear-gradient(145deg, #1f143b 0%, #110a24 100%);
+    }
+
+    .card-badge svg {
+      width: 34px;
+      height: 34px;
+      display: block;
+    }
+
+    .card-label {
+      flex: 1;
+      text-align: center;
+      font-size: 14.5px;
+      font-weight: 500;
+      line-height: 1.42;
+      color: #ffffff;
+      padding-right: 6px;
+    }
+
+    .card-more-btn {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 36px;
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.72);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .card-more-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .card-more-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: currentColor;
+    }
+
+    /* Toast for Copy Link */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translate(-50%, 16px);
+      background: rgba(13, 47, 34, 0.97);
+      color: #ffffff;
+      border: 1.5px solid #f2b627;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      max-width: calc(100vw - 32px);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 32px 14px 52px;
+      }
+
+      .avatar-wrap {
+        width: 68px;
+        height: 68px;
+      }
+
+      .profile-name {
+        font-size: 19px;
+      }
+
+      .link-card {
+        min-height: 94px;
+        padding: 14px 42px 14px 14px;
+        gap: 12px;
+      }
+
+      .card-badge {
+        width: 52px;
+        height: 52px;
+      }
+
+      .card-label {
+        font-size: 13.8px;
+      }
     }
   </style>
 </head>
 <body>
-  <video id="bg-video" class="bg-video" autoplay muted loop playsinline preload="auto">
+  <video id="bg-video" class="bg-video" poster="bg-poster.jpg" autoplay muted loop playsinline preload="metadata">
     <source src="bg.mp4" type="video/mp4" />
   </video>
-  <div class="bg-overlay"></div>
 
-  <button id="sound-toggle" class="sound-btn" type="button">🔇 Bật âm thanh</button>
+  <button id="sound-toggle" class="sound-btn" type="button" aria-label="Bật/tắt âm thanh nền" title="Bật/tắt âm thanh nền">
+    <svg id="icon-muted" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+    </svg>
+    <svg id="icon-unmuted" viewBox="0 0 24 24" aria-hidden="true" style="display:none">
+      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+    </svg>
+  </button>
 
   <main class="container">
-    <div class="avatar-wrap">
-      <img src="avatar.jpg" alt="Duc Hoang" />
-    </div>
-    <h1>Duc Hoang</h1>
-    <p class="subtitle">Hardware Engineer</p>
+    <header class="profile-header">
+      <div class="avatar-wrap">
+        <img src="avatar.jpg" alt="Duc Hoang" />
+      </div>
+      <div class="profile-meta">
+        <h1 class="profile-name">Duc Hoang</h1>
+        <nav class="social-row" aria-label="Mạng xã hội">
+          <a class="social-link" href="https://www.tiktok.com/@duck.linh.tinh" target="_blank" rel="noopener" aria-label="TikTok">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+            </svg>
+          </a>
+          <a class="social-link" href="https://www.facebook.com/duckconvit" target="_blank" rel="noopener" aria-label="Facebook">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 2H3a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h9.62v-7.79H10v-3.05h2.62V8.91c0-2.6 1.59-4.01 3.9-4.01 1.11 0 2.06.08 2.34.12v2.71h-1.6c-1.26 0-1.5.6-1.5 1.48v1.95h3l-.39 3.05h-2.61V22H21a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1z"/>
+            </svg>
+          </a>
+          <a class="social-link" href="https://github.com/duckconvitt" target="_blank" rel="noopener" aria-label="GitHub">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.11.79-.25.79-.56v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.7 5.39-5.27 5.67.41.36.78 1.07.78 2.15v3.19c0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+            </svg>
+          </a>
+        </nav>
+      </div>
+    </header>
 
-    <section class="section" aria-label="Apps">
-      <div class="section-label">Apps</div>
-      <a class="pill-btn" href="https://github.com/duckconvitt/duckchess" target="_blank" rel="noopener">
-        <span class="pill-icon">
-          <img src="duckchess-logo.png" alt="" />
-        </span>
-        <span>👉 duckchess (Windows) 👉</span>
-      </a>
-
-      <a class="pill-btn" href="https://github.com/duckconvitt/duckchess-android" target="_blank" rel="noopener">
-        <span class="pill-icon">
-          <img src="duckchess-logo.png" alt="" />
-        </span>
-        <span>👉 duckchess (Android) 👉</span>
-      </a>
-    </section>
-
-    <section class="section" aria-label="Social Links">
-      <div class="section-label">Social Links</div>
-      <a class="pill-btn" href="https://github.com/duckconvitt" target="_blank" rel="noopener">
-        <span class="pill-icon">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.11.79-.25.79-.56v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.7 5.39-5.27 5.67.41.36.78 1.07.78 2.15v3.19c0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+    <section aria-label="Danh sách phiên bản duckchess">
+      <button id="duckchess-toggle" class="group-toggle beacons-surface" type="button" aria-expanded="true" aria-controls="duckchess-cards">
+        <img class="group-logo" src="duckchess-logo.png" alt="duckchess" />
+        <span class="group-title">DUCKCHESS</span>
+        <span class="group-chevron" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <polyline points="18 15 12 9 6 15"></polyline>
           </svg>
         </span>
-        <span>GitHub</span>
-      </a>
+      </button>
 
-      <a class="pill-btn" href="https://www.facebook.com/duckconvit" target="_blank" rel="noopener">
-        <span class="pill-icon">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M22.675 0h-21.35C.595 0 0 .592 0 1.326v21.348C0 23.408.595 24 1.325 24h11.495v-9.294H9.692v-3.622h3.128V8.413c0-3.1 1.893-4.788 4.659-4.788 1.325 0 2.463.099 2.795.143v3.24l-1.918.001c-1.504 0-1.795.715-1.795 1.763v2.313h3.587l-.467 3.622h-3.12V24h6.116C23.406 24 24 23.408 24 22.674V1.326C24 .592 23.406 0 22.675 0z"/>
-          </svg>
-        </span>
-        <span>Facebook</span>
-      </a>
+      <div id="duckchess-cards" class="cards-panel">
+        <div class="cards-inner">
+          <!-- 1. Windows -->
+          <div class="link-card-wrap">
+            <a class="link-card beacons-surface" href="https://github.com/duckconvitt/duckchess" target="_blank" rel="noopener">
+              <span class="card-badge badge-win" aria-hidden="true">
+                <svg viewBox="0 0 36 36">
+                  <defs>
+                    <linearGradient id="w11" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#4CC2FF" />
+                      <stop offset="100%" stop-color="#0078D4" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="4" y="4" width="12.8" height="12.8" rx="1.8" fill="url(#w11)" />
+                  <rect x="19.2" y="4" width="12.8" height="12.8" rx="1.8" fill="url(#w11)" />
+                  <rect x="4" y="19.2" width="12.8" height="12.8" rx="1.8" fill="url(#w11)" />
+                  <rect x="19.2" y="19.2" width="12.8" height="12.8" rx="1.8" fill="url(#w11)" />
+                </svg>
+              </span>
+              <span class="card-label">duckchess Windows (Máy tính Windows 10/11)</span>
+            </a>
+            <button class="card-more-btn" type="button" data-copy="https://github.com/duckconvitt/duckchess" aria-label="Sao chép liên kết Windows" title="Sao chép liên kết">
+              <svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+            </button>
+          </div>
+
+          <!-- 2. Android Mobile -->
+          <div class="link-card-wrap">
+            <a class="link-card beacons-surface" href="https://github.com/duckconvitt/duckchess-android" target="_blank" rel="noopener">
+              <span class="card-badge badge-android" aria-hidden="true">
+                <svg viewBox="0 0 36 36" fill="#3DDC84">
+                  <path d="M23.54 8.37l1.62-2.8a.45.45 0 0 0-.78-.45l-1.65 2.86A9.82 9.82 0 0 0 18 7c-1.72 0-3.33.36-4.73.98L11.62 5.12a.45.45 0 0 0-.78.45l1.62 2.8C9.79 9.84 8 12.63 8 15.85h20c0-3.22-1.79-6.01-4.46-7.48zM13.5 13.1a.95.95 0 1 1 0-1.9.95.95 0 0 1 0 1.9zm9 0a.95.95 0 1 1 0-1.9.95.95 0 0 1 0 1.9z"/>
+                  <rect x="8.5" y="17.1" width="19" height="10.4" rx="1.8" />
+                  <rect x="4.6" y="17.1" width="2.7" height="8.2" rx="1.35" />
+                  <rect x="28.7" y="17.1" width="2.7" height="8.2" rx="1.35" />
+                  <rect x="12.2" y="26.5" width="3.2" height="5.5" rx="1.6" />
+                  <rect x="20.6" y="26.5" width="3.2" height="5.5" rx="1.6" />
+                </svg>
+              </span>
+              <span class="card-label">duckchess Mobile (Điện thoại Android APK)</span>
+            </a>
+            <button class="card-more-btn" type="button" data-copy="https://github.com/duckconvitt/duckchess-android" aria-label="Sao chép liên kết Android" title="Sao chép liên kết">
+              <svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+            </button>
+          </div>
+
+          <!-- 3. Web AI Analysis -->
+          <div class="link-card-wrap">
+            <a class="link-card beacons-surface" href="https://duckchess.chesstutor.workers.dev" target="_blank" rel="noopener">
+              <span class="card-badge badge-web" aria-hidden="true">
+                <svg viewBox="0 0 36 36" fill="none">
+                  <defs>
+                    <linearGradient id="ringGrad" x1="4" y1="6" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#A855F7" />
+                      <stop offset="55%" stop-color="#6366F1" />
+                      <stop offset="100%" stop-color="#38BDF8" />
+                    </linearGradient>
+                  </defs>
+                  <!-- Chart bars inside lens -->
+                  <rect x="10.2" y="17.2" width="2.5" height="5.3" rx="0.9" fill="#F472B6" />
+                  <rect x="14.2" y="14.2" width="2.5" height="8.3" rx="0.9" fill="#38BDF8" />
+                  <rect x="18.2" y="11.3" width="2.5" height="11.2" rx="0.9" fill="#FBBF24" />
+                  <!-- Trend arrow -->
+                  <path d="M10.2 15.8l4.4-3.3 5.2-2.7" stroke="#A5F3FC" stroke-width="1.6" stroke-linecap="round" />
+                  <!-- Magnifier ring & handle -->
+                  <circle cx="15.6" cy="16.2" r="9.4" stroke="url(#ringGrad)" stroke-width="2.7" />
+                  <path d="M22.5 23.1L29.5 30.1" stroke="#38BDF8" stroke-width="3.2" stroke-linecap="round" />
+                  <!-- AI Sparkles -->
+                  <path d="M28.6 6.2l.85 2.15L31.6 9.2l-2.15.85-.85 2.15-.85-2.15-2.15-.85 2.15-.85.85-2.15z" fill="#FACC15" />
+                  <path d="M23.5 3.8l.45 1.15 1.15.45-1.15.45-.45 1.15-.45-1.15-1.15-.45 1.15-.45.45-1.15z" fill="#FDE047" />
+                </svg>
+              </span>
+              <span class="card-label">duckchess Phân tích (Web AI trực tuyến)</span>
+            </a>
+            <button class="card-more-btn" type="button" data-copy="https://duckchess.chesstutor.workers.dev" aria-label="Sao chép liên kết Web AI" title="Sao chép liên kết">
+              <svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
     </section>
-
-    <p class="footer">Duc Hoang</p>
   </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     (function () {
-      const video = document.getElementById("bg-video");
-      const btn = document.getElementById("sound-toggle");
-      let userMuted = false;
-
-      function syncLabel() {
-        btn.textContent = video.muted ? "🔇 Bật âm thanh" : "🔊 Đang phát tiếng";
-      }
-
-      btn.addEventListener("click", function (e) {
-        e.stopPropagation();
-        video.muted = !video.muted;
-        userMuted = video.muted;
-        if (!video.muted) {
-          video.play().catch(function () {});
-        }
-        syncLabel();
+      const toggleBtn = document.getElementById("duckchess-toggle");
+      const cardsPanel = document.getElementById("duckchess-cards");
+      toggleBtn.addEventListener("click", function () {
+        const expanded = toggleBtn.getAttribute("aria-expanded") === "true";
+        toggleBtn.setAttribute("aria-expanded", String(!expanded));
+        cardsPanel.classList.toggle("is-collapsed", expanded);
       });
 
-      function unmuteOnFirstInteraction() {
-        if (!userMuted && video.muted) {
-          video.muted = false;
+      const video = document.getElementById("bg-video");
+      const soundBtn = document.getElementById("sound-toggle");
+      const iconMuted = document.getElementById("icon-muted");
+      const iconUnmuted = document.getElementById("icon-unmuted");
+
+      function syncSoundIcon() {
+        iconMuted.style.display = video.muted ? "block" : "none";
+        iconUnmuted.style.display = video.muted ? "none" : "block";
+      }
+
+      soundBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        video.muted = !video.muted;
+        if (!video.muted) {
           video.play().catch(function () {
             video.muted = true;
           });
-          syncLabel();
         }
+        syncSoundIcon();
+      });
+
+      const toast = document.getElementById("toast");
+      let toastTimer = null;
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add("is-visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.remove("is-visible");
+        }, 2800);
       }
 
-      document.addEventListener("pointerdown", unmuteOnFirstInteraction, { once: true });
-      syncLabel();
+      document.querySelectorAll(".card-more-btn").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          const url = btn.getAttribute("data-copy");
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+              showToast("Đã sao chép link! Dán vào Chrome/Safari nếu TikTok chặn tải file.");
+            }).catch(function () {
+              window.prompt("Sao chép liên kết:", url);
+            });
+          } else {
+            window.prompt("Sao chép liên kết:", url);
+          }
+        });
+      });
     })();
   </script>
 </body>
