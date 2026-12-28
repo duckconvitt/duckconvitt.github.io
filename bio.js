@@ -1,14 +1,14 @@
 (function () {
   "use strict";
 
-  // Anti-framing defense (Clickjacking guard on static GitHub Pages)
+  // OWASP Fail-Closed Anti-Framing Guard (blocks <iframe sandbox> with scripts disabled too)
   try {
-    if (window.top !== window.self) {
-      document.documentElement.style.display = "none";
+    if (window.self === window.top) {
+      document.documentElement.classList.add("frame-safe");
+    } else {
       return;
     }
   } catch (_) {
-    document.documentElement.style.display = "none";
     return;
   }
 

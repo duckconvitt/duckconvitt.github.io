@@ -12,6 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
+    html:not(.frame-safe) body { display: none !important; }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       min-height: 100vh;
@@ -297,7 +298,7 @@
     <section class="hero">
       <img src="../duckchess-logo.png" alt="duckchess" />
       <div>
-        <h1>duckchess Trình Duyệt v2.6.1</h1>
+        <h1>duckchess Trình Duyệt v2.6.2</h1>
         <p>Chạy trực tiếp trên bàn cờ <b>Chess.com</b> &amp; <b>Lichess.org</b> — không lo màn hình đen, chuẩn 100% mọi màu bàn cờ &amp; quân Đen/Trắng!</p>
         <div class="badges">
           <span class="badge">🎁 Free 5 ván / ngày</span>
@@ -403,24 +404,24 @@
     </section>
 
     <section class="checksum-card" aria-label="Kiểm chứng toàn vẹn mã băm SHA-256">
-      <div class="checksum-title">🛡️ Kiểm chứng toàn vẹn gói cài đặt (SHA-256 Checksum — v2.6.1)</div>
+      <div class="checksum-title">🛡️ Kiểm chứng toàn vẹn gói cài đặt (SHA-256 Checksum — v2.6.2)</div>
       <div class="checksum-row">
         <div class="checksum-hdr">
           <span>duckchess.user.js</span>
           <button type="button" class="copy-hash-btn" data-hash-target="sha-userscript">Sao chép</button>
         </div>
-        <div class="checksum-val" id="sha-userscript">936f01ecec6074792a8f0e724e4b36140fcd08f0ea5c5660a5aeee129b178bf9</div>
+        <div class="checksum-val" id="sha-userscript">9f1966b9972fe01e14b2523020ad0faefad094667243ec6232f5fe68dc2486ab</div>
       </div>
       <div class="checksum-row">
         <div class="checksum-hdr">
           <span>duckchess-extension.zip</span>
           <button type="button" class="copy-hash-btn" data-hash-target="sha-zip">Sao chép</button>
         </div>
-        <div class="checksum-val" id="sha-zip">02e55c4509cf93520834445e9b020f5e0e93e2be2e9e7805721a57d487b20384</div>
+        <div class="checksum-val" id="sha-zip">95f3f3874b4990325bf5a19e903ecba0327afb54ed494e4273cd881b1f369e8b</div>
       </div>
     </section>
   </main>
 
-  <script src="portal.js"></script>
+  <script src="portal.js" defer></script>
 </body>
 </html>

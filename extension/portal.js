@@ -1,14 +1,14 @@
 (function () {
   "use strict";
 
-  // Anti-framing defense (Clickjacking guard on static GitHub Pages)
+  // OWASP Fail-Closed Anti-Framing Guard (blocks <iframe sandbox> without allow-scripts too)
   try {
-    if (window.top !== window.self) {
-      document.documentElement.style.display = "none";
+    if (window.self === window.top) {
+      document.documentElement.classList.add("frame-safe");
+    } else {
       return;
     }
   } catch (_) {
-    document.documentElement.style.display = "none";
     return;
   }
 
@@ -55,13 +55,16 @@
       const hashText = codeEl ? (codeEl.textContent || "").trim() : "";
       if (!hashText) return;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(hashText).then(function () {
-          const orig = btn.textContent;
-          btn.textContent = "✓ Đã chép";
-          setTimeout(function () {
-            btn.textContent = orig;
-          }, 1800);
-        });
+        navigator.clipboard
+          .writeText(hashText)
+          .then(function () {
+            const orig = btn.textContent;
+            btn.textContent = "✓ Đã chép";
+            setTimeout(function () {
+              btn.textContent = orig;
+            }, 1800);
+          })
+          .catch(function () {});
       }
     });
   });
