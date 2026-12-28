@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Chính Sách Quyền Riêng Tư (Privacy Policy) — duckchess Extension</title>
+  <meta name="description" content="Chính sách quyền riêng tư và bảo vệ dữ liệu của tiện ích trình duyệt duckchess (Firefox Add-ons, Microsoft Edge Add-ons &amp; Userscript)." />
+  <link rel="icon" type="image/jpeg" href="../avatar.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    html:not(.frame-safe) body { display: none !important; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      min-height: 100vh;
+      background: #0f1712 radial-gradient(circle at 50% 0%, #193828 0%, #0d1410 68%);
+      color: #eef4ec;
+      font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 56px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #b9c9b2;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      width: fit-content;
+    }
+    .back-link:hover { color: #d9ff48; }
+    .hero {
+      background: rgba(18, 49, 36, 0.88);
+      border: 1.8px solid #ffffff;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 5px 0 #f2b627, 0 6.6px 0 #ffffff, 0 14px 28px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .hero img {
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .hero h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.35;
+    }
+    .hero p {
+      font-size: 12.5px;
+      color: #cde0c5;
+      margin-top: 4px;
+    }
+    .card {
+      background: rgba(17, 28, 21, 0.94);
+      border: 1.5px solid rgba(163, 214, 92, 0.38);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h2 {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #d9ff48;
+      margin-top: 4px;
+    }
+    p, li {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: #e2ebe0;
+    }
+    ul {
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    code {
+      background: rgba(217, 255, 72, 0.14);
+      color: #e5ff78;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 12.2px;
+    }
+    a.ext-link {
+      color: #d9ff48;
+      text-decoration: underline;
+    }
+    .divider {
+      height: 1px;
+      background: rgba(163, 214, 92, 0.24);
+      margin: 6px 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back-link" href="./">← Quay lại cổng cài đặt duckchess</a>
+
+    <section class="hero">
+      <img src="../duckchess-logo.png" alt="duckchess" />
+      <div>
+        <h1>Chính Sách Quyền Riêng Tư · Privacy Policy</h1>
+        <p>Áp dụng cho tiện ích trình duyệt <b>duckchess</b> (Firefox Add-ons, Microsoft Edge Add-ons &amp; Safari/Tampermonkey) · Cập nhật: 28/12/2026</p>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Chính sách quyền riêng tư Tiếng Việt">
+      <h2>1. Mục đích hoạt động &amp; Xử lý dữ liệu bàn cờ tại chỗ (100% Local Engine)</h2>
+      <p>
+        <b>duckchess</b> là tiện ích hỗ trợ học 47 bộ khai cuộc cờ vua, luyện tập cùng máy (Bot) và phân tích thế cờ trực quan trên <code>chess.com</code> và <code>lichess.org</code>.
+      </p>
+      <ul>
+        <li>Toàn bộ bộ máy phân tích cờ vua <b>Stockfish WebAssembly (WASM)</b> và thư viện 47 khai cuộc chạy <b>100% cục bộ ngay trong trình duyệt của bạn</b> (Web Worker cô lập).</li>
+        <li>Tiện ích <b>không bao giờ</b> đọc mật khẩu, cookie phiên đăng nhập của Chess.com/Lichess, tin nhắn cá nhân hay lịch sử duyệt web bên ngoài hai tên miền cờ vua được hỗ trợ.</li>
+      </ul>
+
+      <h2>2. Dữ liệu tài khoản &amp; Đồng bộ lượt luyện tập</h2>
+      <p>Khi bạn đăng nhập tài khoản <b>duckchess</b> (hoặc qua Google OAuth 2.0) để đồng bộ hạn mức 5 ván miễn phí mỗi ngày và trạng thái thành viên VIP, máy chủ API chính thức <code>https://duckchess.chesstutor.workers.dev</code> chỉ lưu trữ tối thiểu:</p>
+      <ul>
+        <li>Định danh tài khoản (Account ID, tên hiển thị, hoặc địa chỉ email cơ bản do Google OAuth cung cấp khi bạn chủ động đăng nhập).</li>
+        <li>Mật khẩu (nếu tạo tài khoản riêng) được băm một chiều bằng thuật toán chuẩn <code>PBKDF2-SHA256</code> — tuyệt đối không lưu mật khẩu dạng rõ.</li>
+        <li>Mã phiên đăng nhập (Session Token) được lưu cô lập trong vùng nhớ riêng <code>chrome.storage.local</code> / <code>browser.storage.local</code> của tiện ích, không chia sẻ cho trang web bên thứ ba.</li>
+        <li>Bộ đếm số ván miễn phí trong ngày (tối đa 5 ván/ngày) và mã đối soát nâng cấp gói VIP 30 ngày (nếu có).</li>
+      </ul>
+
+      <h2>3. Chia sẻ dữ liệu, Quảng cáo &amp; Quyền xóa dữ liệu</h2>
+      <ul>
+        <li><b>Không bán hoặc chia sẻ dữ liệu:</b> Chúng tôi không sử dụng trình theo dõi quảng cáo (analytics/ad trackers) và không bán hay chia sẻ dữ liệu người dùng cho bất kỳ bên thứ ba nào.</li>
+        <li><b>Đăng xuất &amp; Xóa dữ liệu:</b> Bạn có thể bấm nút <b>Đăng xuất</b> ngay trên bảng điều khiển tiện ích bất kỳ lúc nào để thu hồi mã phiên trên máy chủ và xóa ngay dữ liệu phiên cục bộ. Để yêu cầu xóa vĩnh viễn tài khoản khỏi hệ thống, vui lòng gửi yêu cầu qua trang hỗ trợ GitHub chính thức: <a class="ext-link" href="https://github.com/duckconvitt" target="_blank" rel="noopener">https://github.com/duckconvitt</a>.</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-label="English Privacy Policy">
+      <h2>English Version — Privacy Policy for duckchess Browser Extension</h2>
+      <p>
+        <b>duckchess</b> is an educational chess opening trainer (47 openings) and local tactical evaluation assistant for <code>chess.com</code> and <code>lichess.org</code>.
+      </p>
+      <div class="divider"></div>
+      <h2>1. Local In-Browser Chess Analysis</h2>
+      <ul>
+        <li>All chess position analysis and opening book lookups are powered by <b>Stockfish WebAssembly (`stockfish.wasm`)</b> running <b>100% locally inside an isolated browser Web Worker</b> on the user's device.</li>
+        <li>The extension never accesses, collects, or transmits Chess.com/Lichess credentials, cookies, chat messages, or browsing activity outside <code>chess.com</code> and <code>lichess.org</code>.</li>
+      </ul>
+
+      <h2>2. Authentication &amp; Quota Data Collected</h2>
+      <p>When a user optionally signs in with a DuckChess account or Google Sign-In (OAuth 2.0) to unlock daily free practice sessions (5 games/day) or VIP access, our backend (<code>https://duckchess.chesstutor.workers.dev</code>) processes only:</p>
+      <ul>
+        <li><b>Authentication Information:</b> Account ID, username/display name, email address (only if signing in via Google OAuth 2.0), and one-way <code>PBKDF2-SHA256</code> password hashes for standalone accounts.</li>
+        <li><b>Isolated Session Storage:</b> An opaque session token stored strictly inside the extension's isolated <code>browser.storage.local</code> / <code>chrome.storage.local</code> storage (never written to page <code>localStorage</code> or cookies) and preferences such as ELO level and selected chess opening.</li>
+        <li><b>Quota &amp; Subscription Status:</b> Daily game counter and VIP membership expiration timestamp.</li>
+      </ul>
+
+      <h2>3. Third-Party Sharing, Retention &amp; Deletion</h2>
+      <ul>
+        <li>We do <b>not</b> include third-party analytics, telemetry SDKs, or advertising trackers, and we never sell or rent user data to third parties.</li>
+        <li>Users can click <b>Sign Out (Đăng xuất)</b> inside the extension HUD at any time to immediately invalidate their server session and purge stored tokens. Users may request permanent account deletion via our official support page at <a class="ext-link" href="https://github.com/duckconvitt" target="_blank" rel="noopener">https://github.com/duckconvitt</a>.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="portal.js" defer></script>
+</body>
+</html>
