@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>duckchess Trình Duyệt — Cài Đặt 1 Chạm (iPhone / Android / Mac / PC)</title>
   <meta name="description" content="Cài đặt duckchess Extension &amp; Userscript chạy trực tiếp trên Safari iPhone, Android, MacBook và Windows PC không cần cài APK/EXE." />
   <link rel="icon" type="image/jpeg" href="../avatar.jpg" />
@@ -231,6 +233,55 @@
       font-weight: 600;
     }
     .play-link:hover { border-color: #d9ff48; color: #d9ff48; }
+    .checksum-card {
+      background: rgba(14, 24, 18, 0.94);
+      border: 1px solid rgba(163, 214, 92, 0.35);
+      border-radius: 14px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .checksum-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #d9ff48;
+    }
+    .checksum-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 9px 11px;
+    }
+    .checksum-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: #dbe7d5;
+    }
+    .copy-hash-btn {
+      border: 1px solid rgba(217, 255, 72, 0.45);
+      background: rgba(217, 255, 72, 0.12);
+      color: #d9ff48;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .checksum-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.2px;
+      color: #b7c8b0;
+      word-break: break-all;
+      line-height: 1.4;
+    }
 
     @media (max-width: 480px) {
       .hero { padding: 16px; gap: 12px; }
@@ -246,7 +297,7 @@
     <section class="hero">
       <img src="../duckchess-logo.png" alt="duckchess" />
       <div>
-        <h1>duckchess Trình Duyệt v2.6</h1>
+        <h1>duckchess Trình Duyệt v2.6.1</h1>
         <p>Chạy trực tiếp trên bàn cờ <b>Chess.com</b> &amp; <b>Lichess.org</b> — không lo màn hình đen, chuẩn 100% mọi màu bàn cờ &amp; quân Đen/Trắng!</p>
         <div class="badges">
           <span class="badge">🎁 Free 5 ván / ngày</span>
@@ -350,41 +401,26 @@
         📱 Nếu bạn thích dùng bản <b>Ứng dụng Android độc lập (.apk)</b> có sẵn màn hình Web Cờ &amp; Khung nổi hệ thống, bạn vẫn có thể tải tại <a href="https://github.com/duckconvitt/duckchess-android/releases/latest" target="_blank" rel="noopener" style="color:#d9ff48;font-weight:600">duckchess-android Releases</a>.
       </div>
     </section>
+
+    <section class="checksum-card" aria-label="Kiểm chứng toàn vẹn mã băm SHA-256">
+      <div class="checksum-title">🛡️ Kiểm chứng toàn vẹn gói cài đặt (SHA-256 Checksum — v2.6.1)</div>
+      <div class="checksum-row">
+        <div class="checksum-hdr">
+          <span>duckchess.user.js</span>
+          <button type="button" class="copy-hash-btn" data-hash-target="sha-userscript">Sao chép</button>
+        </div>
+        <div class="checksum-val" id="sha-userscript">936f01ecec6074792a8f0e724e4b36140fcd08f0ea5c5660a5aeee129b178bf9</div>
+      </div>
+      <div class="checksum-row">
+        <div class="checksum-hdr">
+          <span>duckchess-extension.zip</span>
+          <button type="button" class="copy-hash-btn" data-hash-target="sha-zip">Sao chép</button>
+        </div>
+        <div class="checksum-val" id="sha-zip">02e55c4509cf93520834445e9b020f5e0e93e2be2e9e7805721a57d487b20384</div>
+      </div>
+    </section>
   </main>
 
-  <script>
-    (function () {
-      const btns = document.querySelectorAll(".tab-btn");
-      const panels = {
-        ios: document.getElementById("panel-ios"),
-        pc: document.getElementById("panel-pc"),
-        android: document.getElementById("panel-android")
-      };
-
-      function activate(key) {
-        btns.forEach(function (b) {
-          b.classList.toggle("active", b.getAttribute("data-tab") === key);
-        });
-        Object.keys(panels).forEach(function (k) {
-          panels[k].classList.toggle("active", k === key);
-        });
-      }
-
-      btns.forEach(function (b) {
-        b.addEventListener("click", function () {
-          activate(b.getAttribute("data-tab"));
-        });
-      });
-
-      const ua = navigator.userAgent || "";
-      if (/android/i.test(ua)) {
-        activate("android");
-      } else if (/iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
-        activate("ios");
-      } else {
-        activate("pc");
-      }
-    })();
-  </script>
+  <script src="portal.js"></script>
 </body>
 </html>

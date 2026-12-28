@@ -1,16 +1,18 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.6.0
+// @version      2.6.1
 // @description  Gợi ý nước đi Stockfish WASM trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove, Free 5 ván/ngày & VIP 20k/tháng) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
-// @match        *://*.chess.com/*
-// @match        *://chess.com/*
-// @match        *://lichess.org/*
-// @match        *://*.lichess.org/*
+// @match        https://*.chess.com/*
+// @match        https://chess.com/*
+// @match        https://lichess.org/*
+// @match        https://*.lichess.org/*
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM.getValue
+// @grant        GM.setValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
 // @connect      duckchess.chesstutor.workers.dev
@@ -28,7 +30,7 @@
 /* ==================== contracts.js ==================== */
 /**
  * DuckChess Universal Browser Extension & iOS Safari Userscript
- * Stage 2 Locked Data & Module Contracts (v2.6.0 — Auth + Daily 5-Game Quota + 20k/month VietQR VIP)
+ * Stage 2 Locked Data & Module Contracts (v2.6.1 — Security Hardened)
  *
  * Compatible with:
  * - iOS / iPadOS Safari ("Userscripts" app, "Stay", "Orion Browser")
@@ -40,13 +42,11 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.6.0";
+  NS.VERSION = "2.6.1";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
-  NS.API_BASE_URL =
-    typeof root.__DUCKCHESS_API_BASE_URL__ === "string" && root.__DUCKCHESS_API_BASE_URL__
-      ? root.__DUCKCHESS_API_BASE_URL__
-      : "https://duckchess.chesstutor.workers.dev";
+  // Locked immutable production API origin (never overridden from untrusted page globals)
+  NS.API_BASE_URL = "https://duckchess.chesstutor.workers.dev";
 
   NS.BILLING_CONSTANTS = Object.freeze({
     FREE_DAILY_LIMIT: 5,
@@ -100,26 +100,175 @@
     hudPos: null                  // { xRatio: number, yPx: number } | null
   });
 
-  /**
-   * Quota & VIP Snapshot managed by `DuckChess.AuthQuotaService`:
-   * @typedef {Object} AuthQuotaSnapshot
-   * @property {boolean} authenticated
-   * @property {boolean} loading
-   * @property {{id: string, displayName: string, username: string, email: string|null, publicCode: string, pictureUrl: string|null}|null} user
-   * @property {boolean} isVip
-   * @property {number} vipUntilMs
-   * @property {number} vipDaysLeft
-   * @property {number} dailyLimit
-   * @property {number} gamesUsedToday
-   * @property {number} gamesLeftToday
-   * @property {string} dateVn
-   * @property {number} nextResetAtMs
-   * @property {"ALLOWED"|"AUTH_REQUIRED"|"DAILY_LIMIT_REACHED"|"CHECKING"} gateCode
-   * @property {Object|null} payment
-   * @property {string|null} errorText
-   */
+  function clampInt(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const r = Math.round(n);
+    return r < min ? min : r > max ? max : r;
+  }
 
+  function sanitizeOpeningKey(raw) {
+    if (typeof raw !== "string") return "";
+    return raw.replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
+  }
+
+  function sanitizeHudPos(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (typeof raw.xRatio === "number" && typeof raw.yPx === "number") {
+      if (!Number.isFinite(raw.xRatio) || !Number.isFinite(raw.yPx)) return null;
+      return {
+        xRatio: Math.min(1, Math.max(0, raw.xRatio)),
+        yPx: Math.min(4000, Math.max(0, Math.round(raw.yPx)))
+      };
+    }
+    return null;
+  }
+
+  NS.sanitizeSettings = function sanitizeSettings(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    return {
+      enabled: src.enabled !== undefined ? Boolean(src.enabled) : true,
+      elo: clampInt(src.elo, 800, 3200, 2600),
+      sideMode: src.sideMode === "both" ? "both" : "my_turn",
+      whiteOpeningKey: sanitizeOpeningKey(src.whiteOpeningKey),
+      blackOpeningKey: sanitizeOpeningKey(src.blackOpeningKey),
+      showArrows: src.showArrows !== undefined ? Boolean(src.showArrows) : true,
+      showEvalBar: src.showEvalBar !== undefined ? Boolean(src.showEvalBar) : true,
+      showPremove: src.showPremove !== undefined ? Boolean(src.showPremove) : true,
+      arrowOpacity: clampInt(src.arrowOpacity, 25, 100, 88),
+      multiPv: clampInt(src.multiPv, 1, 3, 3),
+      collapsed: Boolean(src.collapsed),
+      hudPos: sanitizeHudPos(src.hudPos)
+    };
+  };
+
+  // Private in-memory fallback vault for unprivileged environments (NEVER touches page localStorage)
+  const _memAuthVault = new Map();
+
+  function getExtStorageArea() {
+    if (
+      typeof chrome !== "undefined" &&
+      chrome &&
+      chrome.storage &&
+      chrome.storage.local &&
+      typeof chrome.storage.local.get === "function"
+    ) {
+      return { kind: "chrome", area: chrome.storage.local };
+    }
+    if (
+      typeof browser !== "undefined" &&
+      browser &&
+      browser.storage &&
+      browser.storage.local &&
+      typeof browser.storage.local.get === "function"
+    ) {
+      return { kind: "browser", area: browser.storage.local };
+    }
+    return null;
+  }
+
+  // Proactively scrub any legacy v2.6.0 auth token from page localStorage
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(NS.AUTH_STORAGE_KEY);
+    }
+  } catch (_) {}
+
+  /**
+   * Reads sensitive auth session EXCLUSIVELY from isolated extension/userscript storage
+   * (`chrome.storage.local` -> `GM_getValue` / `GM.getValue` -> private memory vault).
+   * NEVER reads from `window.localStorage` of `chess.com` / `lichess.org`.
+   */
+  NS.readIsolatedAuthString = async function readIsolatedAuthString(key) {
+    const extStore = getExtStorageArea();
+    if (extStore) {
+      try {
+        if (extStore.kind === "browser") {
+          const obj = await extStore.area.get(key);
+          const v = obj && obj[key];
+          return v ? (typeof v === "string" ? v : JSON.stringify(v)) : null;
+        }
+        const val = await new Promise((resolve) => {
+          try {
+            extStore.area.get([key], (items) => {
+              resolve(items && items[key] ? items[key] : null);
+            });
+          } catch (_) {
+            resolve(null);
+          }
+        });
+        return val ? (typeof val === "string" ? val : JSON.stringify(val)) : null;
+      } catch (_) {}
+    }
+
+    try {
+      if (typeof GM_getValue === "function") {
+        const gmVal = GM_getValue(key, null);
+        if (gmVal) return typeof gmVal === "string" ? gmVal : JSON.stringify(gmVal);
+        return null;
+      }
+      if (typeof GM !== "undefined" && GM && typeof GM.getValue === "function") {
+        const gmAsync = await GM.getValue(key, null);
+        if (gmAsync) return typeof gmAsync === "string" ? gmAsync : JSON.stringify(gmAsync);
+        return null;
+      }
+    } catch (_) {}
+
+    return _memAuthVault.has(key) ? _memAuthVault.get(key) : null;
+  };
+
+  /**
+   * Writes sensitive auth session EXCLUSIVELY to isolated extension/userscript storage.
+   * NEVER writes to `window.localStorage` of `chess.com` / `lichess.org`.
+   */
+  NS.writeIsolatedAuthString = async function writeIsolatedAuthString(key, value) {
+    const str = value === null || value === undefined ? "" : String(value);
+
+    // Ensure page localStorage never holds any auth key
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem(key);
+      }
+    } catch (_) {}
+
+    const extStore = getExtStorageArea();
+    if (extStore) {
+      try {
+        if (extStore.kind === "browser") {
+          if (!str) await extStore.area.remove(key);
+          else await extStore.area.set({ [key]: str });
+          return;
+        }
+        await new Promise((resolve) => {
+          try {
+            if (!str) extStore.area.remove([key], () => resolve());
+            else extStore.area.set({ [key]: str }, () => resolve());
+          } catch (_) {
+            resolve();
+          }
+        });
+        return;
+      } catch (_) {}
+    }
+
+    try {
+      if (typeof GM_setValue === "function") {
+        GM_setValue(key, str);
+        return;
+      }
+      if (typeof GM !== "undefined" && GM && typeof GM.setValue === "function") {
+        await GM.setValue(key, str);
+        return;
+      }
+    } catch (_) {}
+
+    if (!str) _memAuthVault.delete(key);
+    else _memAuthVault.set(key, str);
+  };
+
+  // Non-sensitive UI settings (ELO, arrow opacity, selected opening)
   NS.readPersistedString = function readPersistedString(key) {
+    if (key === NS.AUTH_STORAGE_KEY) return null;
     try {
       if (typeof GM_getValue === "function") {
         const gmVal = GM_getValue(key, null);
@@ -135,6 +284,7 @@
   };
 
   NS.writePersistedString = function writePersistedString(key, value) {
+    if (key === NS.AUTH_STORAGE_KEY) return;
     const str = value === null || value === undefined ? "" : String(value);
     try {
       if (typeof GM_setValue === "function") {
@@ -152,18 +302,18 @@
   NS.loadSettings = function loadSettings() {
     try {
       const raw = NS.readPersistedString(NS.STORAGE_KEY);
-      if (!raw) return Object.assign({}, NS.DEFAULT_SETTINGS);
+      if (!raw) return NS.sanitizeSettings(NS.DEFAULT_SETTINGS);
       const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-      return Object.assign({}, NS.DEFAULT_SETTINGS, parsed || {});
+      return NS.sanitizeSettings(parsed);
     } catch (_) {
-      return Object.assign({}, NS.DEFAULT_SETTINGS);
+      return NS.sanitizeSettings(NS.DEFAULT_SETTINGS);
     }
   };
 
   NS.saveSettings = function saveSettings(nextSettings) {
-    const merged = Object.assign({}, NS.DEFAULT_SETTINGS, nextSettings || {});
-    NS.writePersistedString(NS.STORAGE_KEY, JSON.stringify(merged));
-    return merged;
+    const clean = NS.sanitizeSettings(Object.assign({}, NS.DEFAULT_SETTINGS, nextSettings || {}));
+    NS.writePersistedString(NS.STORAGE_KEY, JSON.stringify(clean));
+    return clean;
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);
 
@@ -4165,30 +4315,35 @@
 /* ==================== auth-quota-service.js ==================== */
 /**
  * DuckChess Universal Browser Extension & iOS Safari Userscript
- * Auth, Daily 5-Game Quota (`00:00 UTC+7`), and Automatic 20k/month VietQR Service (`src/auth-quota-service.js`)
+ * Security-Hardened Auth, PKCE Handoff, Daily 5-Game Quota (`00:00 UTC+7`), & VietQR Service (v2.6.1)
  *
- * Transport Fallback Order (100% immune to Lichess & Chess.com `connect-src` CSP):
- *   1. MV3 Extension Service Worker (`chrome.runtime.sendMessage` -> `background.js`)
- *   2. Userscript Privileged XHR (`GM_xmlhttpRequest` / `GM.xmlHttpRequest`)
- *   3. Direct `window.fetch`
+ * Security Invariants:
+ * - PKCE Handoff: 32-byte CSPRNG `pollVerifier` kept strictly in RAM; only `SHA-256(pollVerifier)` sent on URL;
+ *   polled via `POST /api/ext/auth/poll`
+ * - Zero `Math.random()` fallback (strict Web Crypto `crypto.getRandomValues`)
+ * - Bearer session token isolated in `chrome.storage.local` / `GM_getValue` (NEVER written to page `window.localStorage`)
+ * - Zero unverified offline VIP/quota bypass (`_serverVerifiedSession` required before trusting cached `isVip`)
+ * - Fail-closed `postMessage` (`expectedOrigin` non-empty + `ev.origin === expectedOrigin` + `ev.source === _authPopupWin`)
+ * - Full pathname hash (never truncated at 32 chars) + `409 STALE_GAME_HASH` automatic rotation
  */
 (function (root) {
   "use strict";
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
+  const PROD_API_BASE = "https://duckchess.chesstutor.workers.dev";
   const INITIAL_BOARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
   const TOKEN_RE = /^[0-9a-f]{64}$/i;
-  const SESSION_REMATCH_KEY = "dc_ext_rematch_seq_v26";
-  const SESSION_ACTIVE_HASH_KEY = "dc_ext_active_game_hash_v26";
+  const SESSION_REMATCH_KEY = "dc_ext_rematch_seq_v261";
+  const SESSION_ACTIVE_HASH_KEY = "dc_ext_active_game_hash_v261";
+  const SESSION_LAST_PATH_KEY = "dc_ext_last_path_v261";
 
   function randomHex(byteLen) {
-    const arr = new Uint8Array(byteLen);
-    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-      crypto.getRandomValues(arr);
-    } else {
-      for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+    if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+      throw new Error("Trình duyệt không hỗ trợ bộ sinh số ngẫu nhiên mật mã (Web Crypto CSPRNG).");
     }
+    const arr = new Uint8Array(byteLen);
+    crypto.getRandomValues(arr);
     let out = "";
     for (let i = 0; i < arr.length; i++) {
       out += arr[i].toString(16).padStart(2, "0");
@@ -4196,14 +4351,93 @@
     return out;
   }
 
+  // Synchronous FIPS 180-4 SHA-256 over ASCII strings so PKCE `handoffChallenge` is computed
+  // inside the synchronous click gesture without triggering browser popup blockers.
+  const SHA256_K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ]);
+
+  function rotr32(x, n) {
+    return (x >>> n) | (x << (32 - n));
+  }
+
+  function sha256HexSync(asciiStr) {
+    const str = String(asciiStr || "");
+    const msgLen = str.length;
+    const bitLenHi = Math.floor((msgLen * 8) / 0x100000000);
+    const bitLenLo = (msgLen * 8) >>> 0;
+    const totalLen = (((msgLen + 9 + 63) >> 6) << 6);
+    const buf = new Uint8Array(totalLen);
+    for (let i = 0; i < msgLen; i++) {
+      buf[i] = str.charCodeAt(i) & 0xff;
+    }
+    buf[msgLen] = 0x80;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(totalLen - 8, bitLenHi, false);
+    dv.setUint32(totalLen - 4, bitLenLo, false);
+
+    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+    let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    const w = new Uint32Array(64);
+
+    for (let off = 0; off < totalLen; off += 64) {
+      for (let i = 0; i < 16; i++) {
+        w[i] = dv.getUint32(off + i * 4, false);
+      }
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+        const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e;
+        e = (d + temp1) >>> 0;
+        d = c; c = b; b = a;
+        a = (temp1 + temp2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+    }
+
+    return [h0, h1, h2, h3, h4, h5, h6, h7]
+      .map((x) => (x >>> 0).toString(16).padStart(8, "0"))
+      .join("");
+  }
+
   function fnv1aHex(str) {
-    let h = 0x811c9dc5;
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
     const s = String(str || "");
     for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 0x01000193);
+      const code = s.charCodeAt(i);
+      h1 ^= code;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= code + (i & 0xff);
+      h2 = Math.imul(h2, 0x85ebca6b);
     }
-    return (h >>> 0).toString(16).padStart(8, "0");
+    return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+  }
+
+  function clampNonNegInt(val, maxVal, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const r = Math.floor(n);
+    if (r < 0) return 0;
+    return r > maxVal ? maxVal : r;
   }
 
   function getVietnamDateLocal(nowMs) {
@@ -4232,13 +4466,16 @@
   class AuthQuotaService {
     constructor(options) {
       const opts = options || {};
-      this.apiBaseUrl = String(opts.apiBaseUrl || NS.API_BASE_URL || "https://duckchess.chesstutor.workers.dev").replace(/\/+$/, "");
+      // Locked strictly to production origin (ignores untrusted overrides)
+      this.apiBaseUrl = PROD_API_BASE;
       this._onChange = typeof opts.onChange === "function" ? opts.onChange : null;
       this._onVipUnlocked = typeof opts.onVipUnlocked === "function" ? opts.onVipUnlocked : null;
 
       this._token = null;
       this._user = null;
       this._quota = null;
+      this._serverVerifiedSession = false;
+      this._initReadyPromise = null;
       this._loading = false;
       this._errorText = null;
 
@@ -4249,24 +4486,28 @@
       this._inflightConsumePromise = null;
 
       this._hadMidGameBoard = false;
-      this._rematchSeq = Number(readSessionVal(SESSION_REMATCH_KEY) || "1") || 1;
-      this._lastPathKey = "";
+      this._rematchSeq = clampNonNegInt(readSessionVal(SESSION_REMATCH_KEY), 100000, 1) || 1;
+      this._lastPathKey = String(readSessionVal(SESSION_LAST_PATH_KEY) || "");
 
+      this._authPopupWin = null;
+      this._activePollVerifier = null;
       this._handoffPollTimer = null;
       this._billingPollTimer = null;
       this._upgradeModalOpen = false;
       this._onMessageBound = null;
-
-      this._restorePersistedAuth();
     }
 
     init() {
       this._installPostMessageListener();
-      if (this._token) {
-        this.refreshQuotaStatus(true);
-      } else {
-        this._emitChange();
-      }
+      this._initReadyPromise = (async () => {
+        await this._restorePersistedAuth();
+        if (this._token) {
+          await this.refreshQuotaStatus(true);
+        } else {
+          this._emitChange();
+        }
+      })();
+      return this._initReadyPromise;
     }
 
     destroy() {
@@ -4277,38 +4518,47 @@
       }
     }
 
-    _restorePersistedAuth() {
+    async _restorePersistedAuth() {
       try {
-        const raw = NS.readPersistedString ? NS.readPersistedString(NS.AUTH_STORAGE_KEY) : null;
+        if (typeof NS.readIsolatedAuthString !== "function") return;
+        const raw = await NS.readIsolatedAuthString(NS.AUTH_STORAGE_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed.token === "string" && TOKEN_RE.test(parsed.token.trim())) {
           this._token = parsed.token.trim();
-          this._user = parsed.user || null;
-          this._quota = parsed.quota || null;
-          if (Array.isArray(parsed.leasedHashes) && parsed.leasedDateVn === getVietnamDateLocal()) {
-            for (let i = 0; i < parsed.leasedHashes.length; i++) {
-              this._leasedHashesToday.add(String(parsed.leasedHashes[i]));
-            }
+          this._user = parsed.user && typeof parsed.user === "object" ? parsed.user : null;
+          if (parsed.quota && typeof parsed.quota === "object") {
+            const q = parsed.quota;
+            // Never trust cached `isVip: true` until verified by server in this session
+            this._quota = {
+              isVip: false,
+              vipUntilMs: 0,
+              vipDaysLeft: 0,
+              dailyLimit: clampNonNegInt(q.dailyLimit, 50, 5) || 5,
+              gamesUsedToday: clampNonNegInt(q.gamesUsedToday, 50, 0),
+              gamesLeftToday: clampNonNegInt(q.gamesLeftToday, 50, 5),
+              dateVn: String(q.dateVn || getVietnamDateLocal()),
+              nextResetAtMs: clampNonNegInt(q.nextResetAtMs, 9999999999999, 0),
+              payment: q.payment && typeof q.payment === "object" ? q.payment : null
+            };
           }
+          this._serverVerifiedSession = false;
         }
       } catch (_) {}
     }
 
-    _persistAuth() {
-      if (!NS.writePersistedString) return;
+    async _persistAuth() {
+      if (typeof NS.writeIsolatedAuthString !== "function") return;
       if (!this._token) {
-        NS.writePersistedString(NS.AUTH_STORAGE_KEY, "");
+        await NS.writeIsolatedAuthString(NS.AUTH_STORAGE_KEY, "");
         return;
       }
       const payload = {
         token: this._token,
         user: this._user,
-        quota: this._quota,
-        leasedDateVn: this._leasedDateVn,
-        leasedHashes: Array.from(this._leasedHashesToday).slice(-20)
+        quota: this._quota
       };
-      NS.writePersistedString(NS.AUTH_STORAGE_KEY, JSON.stringify(payload));
+      await NS.writeIsolatedAuthString(NS.AUTH_STORAGE_KEY, JSON.stringify(payload));
     }
 
     _rolloverDayIfNeeded() {
@@ -4331,11 +4581,15 @@
       let expectedOrigin = "";
       try {
         expectedOrigin = new URL(this.apiBaseUrl).origin;
-      } catch (_) {}
+      } catch (_) {
+        expectedOrigin = "";
+      }
 
       this._onMessageBound = (ev) => {
         if (!ev || !ev.data || typeof ev.data !== "object") return;
-        if (expectedOrigin && ev.origin !== expectedOrigin) return;
+        // Fail-closed origin AND popup source window verification
+        if (!expectedOrigin || expectedOrigin === "null" || ev.origin !== expectedOrigin) return;
+        if (!this._authPopupWin || ev.source !== this._authPopupWin) return;
         if (ev.data.type !== "DUCKCHESS_EXT_AUTH") return;
         const tok = String(ev.data.token || "").trim();
         if (!TOKEN_RE.test(tok)) return;
@@ -4347,9 +4601,10 @@
 
     _acceptAuthenticatedSession(token, user, quota) {
       this._token = token;
-      if (user) this._user = user;
-      if (quota) {
-        this._applyQuotaObject(quota);
+      this._serverVerifiedSession = Boolean(quota);
+      if (user && typeof user === "object") this._user = user;
+      if (quota && typeof quota === "object") {
+        this._applyQuotaObject(quota, true);
       }
       this._errorText = null;
       this._loading = false;
@@ -4360,19 +4615,24 @@
       }
     }
 
-    _applyQuotaObject(q) {
+    _applyQuotaObject(q, fromVerifiedServer) {
       if (!q || typeof q !== "object") return;
-      const wasVip = Boolean(this._quota && this._quota.isVip);
-      if (q.user) this._user = q.user;
+      const wasVip = Boolean(this._serverVerifiedSession && this._quota && this._quota.isVip);
+      if (fromVerifiedServer) {
+        this._serverVerifiedSession = true;
+      }
+      if (q.user && typeof q.user === "object") this._user = q.user;
+      const dailyLimit = clampNonNegInt(q.dailyLimit, 50, 5) || 5;
+      const isVip = Boolean(fromVerifiedServer && q.isVip);
       this._quota = {
-        isVip: Boolean(q.isVip),
-        vipUntilMs: Number(q.vipUntilMs || 0),
-        vipDaysLeft: Number(q.vipDaysLeft || 0),
-        dailyLimit: Number(q.dailyLimit || 5),
-        gamesUsedToday: Number(q.gamesUsedToday || 0),
-        gamesLeftToday: Number(q.gamesLeftToday !== undefined ? q.gamesLeftToday : 5),
+        isVip: isVip,
+        vipUntilMs: isVip ? clampNonNegInt(q.vipUntilMs, 9999999999999, 0) : 0,
+        vipDaysLeft: isVip ? clampNonNegInt(q.vipDaysLeft, 3650, 0) : 0,
+        dailyLimit: dailyLimit,
+        gamesUsedToday: clampNonNegInt(q.gamesUsedToday, 50, 0),
+        gamesLeftToday: isVip ? 9999 : clampNonNegInt(q.gamesLeftToday, dailyLimit, dailyLimit),
         dateVn: String(q.dateVn || getVietnamDateLocal()),
-        nextResetAtMs: Number(q.nextResetAtMs || 0),
+        nextResetAtMs: clampNonNegInt(q.nextResetAtMs, 9999999999999, 0),
         payment: q.payment || (this._quota && this._quota.payment) || null
       };
       if (this._quota.isVip) {
@@ -4389,13 +4649,14 @@
       }
     }
 
-    async _apiRequest(method, path, bodyObj) {
+    async _apiRequest(method, path, bodyObj, tokenOverride) {
+      const activeToken = tokenOverride !== undefined ? tokenOverride : this._token;
       const headers = {
-        "Accept": "application/json",
-        "X-DuckChess-Client": "ext-universal-v26"
+        Accept: "application/json",
+        "X-DuckChess-Client": "ext-universal-v261"
       };
-      if (this._token) {
-        headers["Authorization"] = "Bearer " + this._token;
+      if (activeToken) {
+        headers.Authorization = "Bearer " + activeToken;
       }
       if (bodyObj !== undefined && bodyObj !== null) {
         headers["Content-Type"] = "application/json";
@@ -4403,9 +4664,16 @@
 
       // Tier 1: MV3 Extension Service Worker background proxy
       const extRuntime =
-        typeof chrome !== "undefined" && chrome && chrome.runtime && typeof chrome.runtime.sendMessage === "function" && chrome.runtime.id
+        typeof chrome !== "undefined" &&
+        chrome &&
+        chrome.runtime &&
+        typeof chrome.runtime.sendMessage === "function" &&
+        chrome.runtime.id
           ? chrome.runtime
-          : typeof browser !== "undefined" && browser && browser.runtime && typeof browser.runtime.sendMessage === "function"
+          : typeof browser !== "undefined" &&
+            browser &&
+            browser.runtime &&
+            typeof browser.runtime.sendMessage === "function"
           ? browser.runtime
           : null;
 
@@ -4422,7 +4690,6 @@
             extRuntime.sendMessage(
               {
                 type: "DUCKCHESS_API_FETCH",
-                apiBaseUrl: this.apiBaseUrl,
                 method: method,
                 path: path,
                 headers: headers,
@@ -4500,8 +4767,8 @@
         if (gmRes) return gmRes;
       }
 
-      // Tier 3: Direct window.fetch (skip on lichess.org when neither MV3 runtime nor GM_xmlhttpRequest is present,
-      // avoiding Lichess's strict connect-src CSP console error and delegating smoothly to postMessage + persisted quota)
+      // Tier 3: Direct window.fetch (skip on lichess.org when neither MV3 runtime nor GM_xmlhttpRequest is available
+      // to avoid Lichess connect-src CSP violation)
       const currentHost =
         typeof window !== "undefined" && window.location
           ? String(window.location.hostname || "").toLowerCase()
@@ -4510,7 +4777,11 @@
         return {
           ok: false,
           status: 0,
-          data: { ok: false, cspRestricted: true }
+          data: {
+            ok: false,
+            cspRestricted: true,
+            error: "Trình duyệt hiện tại trên Lichess cần cấp quyền GM_xmlhttpRequest hoặc cài bản Extension."
+          }
         };
       }
 
@@ -4534,7 +4805,7 @@
           status: res.status,
           data: data
         };
-      } catch (err) {
+      } catch (_) {
         return {
           ok: false,
           status: 0,
@@ -4544,12 +4815,16 @@
     }
 
     openLoginPopup() {
-      const handoffId = randomHex(16);
+      // PKCE: keep 32-byte (64-hex) verifier strictly in RAM; send only SHA-256 challenge on URL
+      const pollVerifier = randomHex(32).toLowerCase();
+      const handoffChallenge = sha256HexSync(pollVerifier);
+      this._activePollVerifier = pollVerifier;
+
       const origin = typeof window !== "undefined" && window.location ? window.location.origin : "";
       const popupUrl =
         this.apiBaseUrl +
         "/api/ext/auth/popup?handoff=" +
-        encodeURIComponent(handoffId) +
+        encodeURIComponent(handoffChallenge) +
         "&origin=" +
         encodeURIComponent(origin);
 
@@ -4558,29 +4833,33 @@
         const h = 650;
         const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || 1024) - w) / 2));
         const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || 768) - h) / 2));
-        const win = window.open(
+        let win = window.open(
           popupUrl,
           "duckchess_ext_auth",
           "popup=yes,width=" + w + ",height=" + h + ",left=" + left + ",top=" + top
         );
         if (!win) {
-          window.open(popupUrl, "_blank", "noopener");
+          win = window.open(popupUrl, "_blank");
         }
+        this._authPopupWin = win || null;
       }
 
-      this._startHandoffPolling(handoffId);
-      return handoffId;
+      this._startHandoffPolling(pollVerifier);
+      return handoffChallenge;
     }
 
-    _startHandoffPolling(handoffId) {
+    _startHandoffPolling(pollVerifier) {
       this._stopHandoffPolling();
+      this._activePollVerifier = pollVerifier;
       const startedAt = Date.now();
       this._handoffPollTimer = setInterval(async () => {
-        if (Date.now() - startedAt > 180000) {
+        if (!this._activePollVerifier || Date.now() - startedAt > 180000) {
           this._stopHandoffPolling();
           return;
         }
-        const res = await this._apiRequest("GET", "/api/ext/auth/poll?handoff=" + encodeURIComponent(handoffId));
+        const res = await this._apiRequest("POST", "/api/ext/auth/poll", {
+          pollVerifier: this._activePollVerifier
+        });
         if (res && res.ok && res.data && res.data.ready && TOKEN_RE.test(String(res.data.token || ""))) {
           this._stopHandoffPolling();
           this._acceptAuthenticatedSession(res.data.token, res.data.user || null, res.data.quota || null);
@@ -4589,6 +4868,7 @@
     }
 
     _stopHandoffPolling() {
+      this._activePollVerifier = null;
       if (this._handoffPollTimer) {
         clearInterval(this._handoffPollTimer);
         this._handoffPollTimer = null;
@@ -4602,12 +4882,30 @@
         this._emitChange();
         return false;
       }
-      this._token = cleaned;
       this._loading = true;
       this._errorText = null;
       this._emitChange();
-      const ok = await this.refreshQuotaStatus(false);
-      return ok;
+
+      // Verify against server BEFORE accepting or storing token
+      const res = await this._apiRequest("GET", "/api/ext/quota/status", null, cleaned);
+      this._loading = false;
+      if (!res || !res.ok || !res.data || !res.data.ok) {
+        this._token = null;
+        this._user = null;
+        this._quota = null;
+        this._serverVerifiedSession = false;
+        await this._persistAuth();
+        this._errorText = (res && res.data && res.data.error) || "Mã đăng nhập không hợp lệ hoặc không thể xác thực với máy chủ.";
+        this._emitChange();
+        return false;
+      }
+
+      this._token = cleaned;
+      this._errorText = null;
+      this._applyQuotaObject(res.data, true);
+      await this._persistAuth();
+      this._emitChange();
+      return true;
     }
 
     async logout() {
@@ -4619,12 +4917,13 @@
       this._token = null;
       this._user = null;
       this._quota = null;
+      this._serverVerifiedSession = false;
       this._errorText = null;
       this._upgradeModalOpen = false;
       this._leasedHashesToday.clear();
       this._rejectedHashesToday.clear();
       writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
-      this._persistAuth();
+      await this._persistAuth();
       this._emitChange();
     }
 
@@ -4641,11 +4940,15 @@
       }
       const res = await this._apiRequest("GET", "/api/ext/quota/status");
       this._loading = false;
-      if (res && res.status === 401) {
+      if (res && (res.status === 401 || res.status === 403)) {
         this._token = null;
         this._user = null;
         this._quota = null;
-        this._persistAuth();
+        this._serverVerifiedSession = false;
+        await this._persistAuth();
+        if (res.status === 403 && res.data && res.data.error) {
+          this._errorText = res.data.error;
+        }
         this._emitChange();
         return false;
       }
@@ -4657,8 +4960,8 @@
         return false;
       }
       this._errorText = null;
-      this._applyQuotaObject(res.data);
-      this._persistAuth();
+      this._applyQuotaObject(res.data, true);
+      await this._persistAuth();
       this._emitChange();
       return true;
     }
@@ -4684,7 +4987,7 @@
       const intervalMs = (NS.BILLING_CONSTANTS && NS.BILLING_CONSTANTS.POLL_INTERVAL_MS) || 3000;
       this._billingPollTimer = setInterval(() => {
         if (typeof document !== "undefined" && document.hidden) return;
-        if (!this._token || (this._quota && this._quota.isVip)) {
+        if (!this._token || (this._serverVerifiedSession && this._quota && this._quota.isVip)) {
           this._stopBillingPolling();
           return;
         }
@@ -4699,6 +5002,13 @@
       }
     }
 
+    _rotateRematchSequence() {
+      this._hadMidGameBoard = false;
+      this._rematchSeq += 1;
+      writeSessionVal(SESSION_REMATCH_KEY, String(this._rematchSeq));
+      writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
+    }
+
     _computeGameIdentity(site, synced, snapshot) {
       const movesUci = Array.isArray(synced.movesUci) ? synced.movesUci : [];
       const sanMoves = snapshot && Array.isArray(snapshot.sanMoves) ? snapshot.sanMoves : [];
@@ -4707,7 +5017,6 @@
 
       let ply = Math.max(movesUci.length, sanMoves.length);
       if (ply === 0 && !isInitialBoard) {
-        // Mid-game board without DOM move list -> treat as active mid-game (>= 4 plies)
         ply = 4;
       }
 
@@ -4715,34 +5024,33 @@
         typeof window !== "undefined" && window.location
           ? String(window.location.pathname || "/")
           : "/";
-      const cleanPath = rawPath.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) || "root";
+      // Hash full pathname without 32-char prefix truncation + persist in sessionStorage
+      const fullPathKey = fnv1aHex(rawPath) + "_" + rawPath.length;
 
-      if (this._lastPathKey && this._lastPathKey !== cleanPath) {
-        // Navigated to a different game URL
+      if (this._lastPathKey && this._lastPathKey !== fullPathKey) {
         this._hadMidGameBoard = false;
         writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
       }
-      this._lastPathKey = cleanPath;
+      this._lastPathKey = fullPathKey;
+      writeSessionVal(SESSION_LAST_PATH_KEY, fullPathKey);
 
-      // Detect new game / rematch on the same SPA route (e.g. /play/computer/logic-BOT)
       if (ply <= 1 && (isInitialBoard || pieceCount >= 32)) {
         if (this._hadMidGameBoard) {
-          this._hadMidGameBoard = false;
-          this._rematchSeq += 1;
-          writeSessionVal(SESSION_REMATCH_KEY, String(this._rematchSeq));
-          writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
+          this._rotateRematchSequence();
         }
       } else if (ply >= 4) {
         this._hadMidGameBoard = true;
       }
 
+      const expectedPrefix = `${site}_${synced.orientation}_${fullPathKey}_s${this._rematchSeq}_`;
       if (ply < 4) {
-        return { ply: ply, gameHash: "" };
+        return {
+          ply: ply,
+          gameHash: (expectedPrefix + "preview").replace(/[^a-zA-Z0-9_:-]/g, "").slice(0, 76)
+        };
       }
 
-      // Reuse persisted active gameHash across F5 reloads mid-game
       const savedActiveHash = readSessionVal(SESSION_ACTIVE_HASH_KEY);
-      const expectedPrefix = `${site}_${synced.orientation}_${cleanPath}_s${this._rematchSeq}_`;
       if (savedActiveHash && savedActiveHash.indexOf(expectedPrefix) === 0) {
         return { ply: ply, gameHash: savedActiveHash };
       }
@@ -4759,33 +5067,35 @@
       return { ply: ply, gameHash: gameHash };
     }
 
-    /**
-     * Checks whether the current board position is allowed to display Stockfish move suggestions.
-     * Consumes 1 of the 5 daily free games only when `ply >= 4` (idempotent across F5 reloads).
-     */
     async checkAndConsumeForPosition(site, synced, snapshot) {
+      if (this._initReadyPromise) {
+        await this._initReadyPromise;
+      }
       this._rolloverDayIfNeeded();
 
       if (!this._token) {
         return { allowed: false, code: NS.AccessGateCode.AUTH_REQUIRED };
       }
 
-      if (this._quota && this._quota.isVip && this._quota.vipUntilMs > Date.now()) {
+      // Require server verification in this session before trusting VIP or cached quota
+      if (!this._serverVerifiedSession) {
+        const verified = await this.refreshQuotaStatus(true);
+        if (!verified) {
+          if (!this._token) {
+            return { allowed: false, code: NS.AccessGateCode.AUTH_REQUIRED };
+          }
+          return { allowed: false, code: NS.AccessGateCode.CHECKING };
+        }
+      }
+
+      if (this._serverVerifiedSession && this._quota && this._quota.isVip && this._quota.vipUntilMs > Date.now()) {
         return { allowed: true, code: NS.AccessGateCode.ALLOWED };
       }
 
       const minPly = (NS.BILLING_CONSTANTS && NS.BILLING_CONSTANTS.CONSUME_MIN_PLY) || 4;
       const { ply, gameHash } = this._computeGameIdentity(site, synced, snapshot);
 
-      if (ply < minPly) {
-        if (this._quota && this._quota.gamesUsedToday >= (this._quota.dailyLimit || 5)) {
-          this._openUpgradeOnLimit();
-          return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
-        }
-        return { allowed: true, code: NS.AccessGateCode.ALLOWED, previewOnly: true };
-      }
-
-      if (this._leasedHashesToday.has(gameHash)) {
+      if (ply >= minPly && this._leasedHashesToday.has(gameHash)) {
         return { allowed: true, code: NS.AccessGateCode.ALLOWED };
       }
 
@@ -4793,91 +5103,83 @@
         this._rejectedHashesToday.has(gameHash) ||
         (this._quota && this._quota.gamesLeftToday <= 0)
       ) {
-        this._rejectedHashesToday.add(gameHash);
+        if (ply >= minPly) this._rejectedHashesToday.add(gameHash);
         this._openUpgradeOnLimit();
         return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
       }
 
-      if (this._inflightConsumeKey === gameHash && this._inflightConsumePromise) {
+      const reqKey = `${gameHash}:${ply < minPly ? "pre" : "use"}`;
+      if (this._inflightConsumeKey === reqKey && this._inflightConsumePromise) {
         return this._inflightConsumePromise;
       }
 
-      this._inflightConsumeKey = gameHash;
-      this._inflightConsumePromise = (async () => {
-        const res = await this._apiRequest("POST", "/api/ext/quota/consume", {
-          gameHash: gameHash,
-          site: site,
-          ply: ply
-        });
-
-        this._inflightConsumeKey = "";
-        this._inflightConsumePromise = null;
-
-        if (res && res.status === 401) {
-          this._token = null;
-          this._user = null;
-          this._quota = null;
-          this._persistAuth();
-          this._emitChange();
-          return { allowed: false, code: NS.AccessGateCode.AUTH_REQUIRED };
-        }
-
-        if (!res || !res.ok || !res.data || !res.data.ok) {
-          // Graceful CSP / offline fallback when authenticated via postMessage on strict-CSP iOS Safari Lichess
-          if ((!res || res.status === 0) && this._token) {
-            const curQ = this._quota || {
-              isVip: false,
-              vipUntilMs: 0,
-              vipDaysLeft: 0,
-              dailyLimit: 5,
-              gamesUsedToday: 0,
-              gamesLeftToday: 5,
-              dateVn: getVietnamDateLocal(),
-              nextResetAtMs: 0,
-              payment: null
-            };
-            if (curQ.isVip && curQ.vipUntilMs > Date.now()) {
-              return { allowed: true, code: NS.AccessGateCode.ALLOWED };
-            }
-            if (curQ.gamesUsedToday >= (curQ.dailyLimit || 5)) {
-              this._rejectedHashesToday.add(gameHash);
-              this._openUpgradeOnLimit();
-              this._emitChange();
-              return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
-            }
-            curQ.gamesUsedToday += 1;
-            curQ.gamesLeftToday = Math.max(0, (curQ.dailyLimit || 5) - curQ.gamesUsedToday);
-            this._quota = curQ;
-            this._leasedHashesToday.add(gameHash);
-            this._errorText = null;
-            this._persistAuth();
-            this._emitChange();
-            return { allowed: true, code: NS.AccessGateCode.ALLOWED };
-          }
-
-          this._errorText = (res && res.data && res.data.error) || "Lỗi đồng bộ lượt chơi miễn phí.";
-          this._emitChange();
-          return { allowed: false, code: NS.AccessGateCode.CHECKING };
-        }
-
-        this._errorText = null;
-        this._applyQuotaObject(res.data);
-
-        if (res.data.allowed) {
-          this._leasedHashesToday.add(gameHash);
-          this._persistAuth();
-          this._emitChange();
-          return { allowed: true, code: NS.AccessGateCode.ALLOWED };
-        }
-
-        this._rejectedHashesToday.add(gameHash);
-        this._persistAuth();
-        this._openUpgradeOnLimit();
-        this._emitChange();
-        return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
-      })();
-
+      this._inflightConsumeKey = reqKey;
+      this._inflightConsumePromise = this._executeConsumeRequest(site, synced, snapshot, gameHash, ply, minPly, false);
       return this._inflightConsumePromise;
+    }
+
+    async _executeConsumeRequest(site, synced, snapshot, gameHash, ply, minPly, isRetry) {
+      const res = await this._apiRequest("POST", "/api/ext/quota/consume", {
+        gameHash: gameHash,
+        site: site,
+        ply: ply
+      });
+
+      this._inflightConsumeKey = "";
+      this._inflightConsumePromise = null;
+
+      if (res && (res.status === 401 || res.status === 403)) {
+        this._token = null;
+        this._user = null;
+        this._quota = null;
+        this._serverVerifiedSession = false;
+        await this._persistAuth();
+        if (res.status === 403 && res.data && res.data.error) {
+          this._errorText = res.data.error;
+        }
+        this._emitChange();
+        return { allowed: false, code: NS.AccessGateCode.AUTH_REQUIRED };
+      }
+
+      // If server reports stale 45m / regressed gameHash, rotate sequence once and re-consume cleanly
+      if (!isRetry && res && (res.status === 409 || (res.data && res.data.code === "STALE_GAME_HASH"))) {
+        this._leasedHashesToday.delete(gameHash);
+        this._rotateRematchSequence();
+        const fresh = this._computeGameIdentity(site, synced, snapshot);
+        return this._executeConsumeRequest(site, synced, snapshot, fresh.gameHash, fresh.ply, minPly, true);
+      }
+
+      if (!res || !res.ok || !res.data || !res.data.ok) {
+        this._errorText = (res && res.data && res.data.error) || "Không thể xác thực lượt chơi với máy chủ DuckChess.";
+        this._emitChange();
+        return { allowed: false, code: NS.AccessGateCode.CHECKING };
+      }
+
+      this._errorText = null;
+      this._applyQuotaObject(res.data, true);
+
+      if (res.data.allowed) {
+        if (ply >= minPly && !res.data.previewOnly) {
+          this._leasedHashesToday.add(gameHash);
+        }
+        await this._persistAuth();
+        this._emitChange();
+        return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+      }
+
+      if (res.data.code === "PREVIEW_LIMIT_REACHED") {
+        this._errorText = res.data.error || "Đã vượt giới hạn xem trước khai cuộc trong ngày.";
+        this._emitChange();
+        return { allowed: false, code: NS.AccessGateCode.CHECKING };
+      }
+
+      if (ply >= minPly) {
+        this._rejectedHashesToday.add(gameHash);
+      }
+      await this._persistAuth();
+      this._openUpgradeOnLimit();
+      this._emitChange();
+      return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
     }
 
     _openUpgradeOnLimit() {
@@ -4890,7 +5192,7 @@
     getSnapshot(activeGateOverride) {
       this._rolloverDayIfNeeded();
       const q = this._quota;
-      const isVip = Boolean(q && q.isVip && q.vipUntilMs > Date.now());
+      const isVip = Boolean(this._serverVerifiedSession && q && q.isVip && q.vipUntilMs > Date.now());
       let gateCode = activeGateOverride || NS.AccessGateCode.ALLOWED;
       if (!this._token) {
         gateCode = NS.AccessGateCode.AUTH_REQUIRED;
@@ -4903,8 +5205,8 @@
         loading: this._loading,
         user: this._user,
         isVip: isVip,
-        vipUntilMs: q ? q.vipUntilMs : 0,
-        vipDaysLeft: q ? q.vipDaysLeft : 0,
+        vipUntilMs: isVip && q ? q.vipUntilMs : 0,
+        vipDaysLeft: isVip && q ? q.vipDaysLeft : 0,
         dailyLimit: q ? q.dailyLimit : 5,
         gamesUsedToday: q ? q.gamesUsedToday : 0,
         gamesLeftToday: isVip ? 9999 : q ? q.gamesLeftToday : 5,
@@ -4926,6 +5228,7 @@
     }
   }
 
+  AuthQuotaService.sha256HexSync = sha256HexSync;
   NS.AuthQuotaService = AuthQuotaService;
 })(typeof globalThis !== "undefined" ? globalThis : window);
 
@@ -7399,6 +7702,20 @@
     return list;
   }
 
+  function isValidVietQrImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    try {
+      const u = new URL(rawUrl);
+      return (
+        u.protocol === "https:" &&
+        u.hostname === "img.vietqr.io" &&
+        u.pathname.indexOf("/image/") === 0
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   function formatEvalBadge(evaluation) {
     if (!evaluation || typeof evaluation.value !== "number") {
       return { text: "0.0", tone: "pos" };
@@ -8644,7 +8961,7 @@
     const bankParts = [pay.bankId, pay.accountNo, pay.accountName].filter(Boolean);
     this._payBankEl.textContent = bankParts.length > 0 ? bankParts.join(" \u00B7 ") : "VietQR tự động";
 
-    if (pay.configured && pay.qrImageUrl) {
+    if (pay.configured && isValidVietQrImageUrl(pay.qrImageUrl)) {
       this._qrImgEl.classList.remove("dc-hidden");
       this._qrFallbackEl.classList.add("dc-hidden");
       if (this._lastQrUrl !== pay.qrImageUrl) {
@@ -8652,6 +8969,8 @@
         this._qrImgEl.src = pay.qrImageUrl;
       }
     } else {
+      this._qrImgEl.removeAttribute("src");
+      this._lastQrUrl = "";
       this._qrImgEl.classList.add("dc-hidden");
       this._qrFallbackEl.classList.remove("dc-hidden");
     }
