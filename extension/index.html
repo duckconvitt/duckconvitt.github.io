@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>duckchess Trình Duyệt — Cài Đặt 1 Chạm (iPhone / Android / Mac / PC)</title>
+  <meta name="description" content="Cài đặt duckchess Extension &amp; Userscript chạy trực tiếp trên Safari iPhone, Android, MacBook và Windows PC không cần cài APK/EXE." />
+  <link rel="icon" type="image/jpeg" href="../avatar.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      min-height: 100vh;
+      background: #0f1712 radial-gradient(circle at 50% 0%, #193828 0%, #0d1410 68%);
+      color: #eef4ec;
+      font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 56px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #b9c9b2;
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      width: fit-content;
+    }
+    .back-link:hover { color: #d9ff48; }
+    .hero {
+      background: rgba(18, 49, 36, 0.88);
+      border: 1.8px solid #ffffff;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 5px 0 #f2b627, 0 6.6px 0 #ffffff, 0 14px 28px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .hero img {
+      width: 58px;
+      height: 58px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .hero h1 {
+      font-size: 18.5px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.3;
+    }
+    .hero p {
+      font-size: 13px;
+      color: #cde0c5;
+      margin-top: 4px;
+      line-height: 1.45;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 9px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(217, 255, 72, 0.14);
+      border: 1px solid rgba(217, 255, 72, 0.45);
+      color: #d9ff48;
+    }
+
+    /* Platform Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(14, 24, 18, 0.9);
+      padding: 6px;
+      border-radius: 13px;
+      border: 1px solid rgba(163, 214, 92, 0.3);
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: #b7c4b1;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .tab-btn.active {
+      background: #d9ff48;
+      color: #10180d;
+      box-shadow: 0 3px 10px rgba(217, 255, 72, 0.25);
+    }
+
+    .panel {
+      display: none;
+      background: rgba(17, 28, 21, 0.94);
+      border: 1.5px solid rgba(163, 214, 92, 0.38);
+      border-radius: 16px;
+      padding: 20px;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .panel.active { display: flex; }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #d9ff48;
+    }
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .step {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 13px 14px;
+    }
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #d9ff48;
+      color: #11180e;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .step-body {
+      flex: 1;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: #e4ece0;
+    }
+    .step-body b { color: #ffffff; }
+    .step-body code {
+      background: rgba(217, 255, 72, 0.14);
+      color: #e5ff78;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 12.5px;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 48px;
+      padding: 11px 16px;
+      margin-top: 8px;
+      border-radius: 11px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1.5px solid #ffffff;
+      transition: transform 0.13s ease, box-shadow 0.13s ease;
+    }
+    .cta-primary {
+      background: #d9ff48;
+      color: #0e160b;
+      border-color: #d9ff48;
+      box-shadow: 0 4px 0 #9ab825, 0 8px 20px rgba(217, 255, 72, 0.22);
+    }
+    .cta-primary:hover { transform: translateY(-1.5px); }
+    .cta-secondary {
+      background: #143b2c;
+      color: #ffffff;
+      box-shadow: 0 4px 0 #f2b627;
+    }
+    .cta-secondary:hover { transform: translateY(-1.5px); background: #184735; }
+
+    .note {
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #b7c8b0;
+      background: rgba(242, 182, 39, 0.1);
+      border: 1px solid rgba(242, 182, 39, 0.4);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+
+    .quick-links {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .play-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #eef5ea;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .play-link:hover { border-color: #d9ff48; color: #d9ff48; }
+
+    @media (max-width: 480px) {
+      .hero { padding: 16px; gap: 12px; }
+      .hero h1 { font-size: 16.5px; }
+      .tab-btn { font-size: 12px; padding: 9px 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back-link" href="../">← Quay về trang chủ Duc Hoang</a>
+
+    <section class="hero">
+      <img src="../duckchess-logo.png" alt="duckchess" />
+      <div>
+        <h1>duckchess Trình Duyệt v2.5</h1>
+        <p>Chạy trực tiếp trên bàn cờ <b>Chess.com</b> &amp; <b>Lichess.org</b> — không lo màn hình đen, chuẩn 100% mọi màu bàn cờ &amp; quân Đen/Trắng!</p>
+        <div class="badges">
+          <span class="badge">Stockfish WASM</span>
+          <span class="badge">47 Khai Cuộc</span>
+          <span class="badge">iPhone · Android · Mac · PC</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="ios" type="button">📱 iPhone / iPad</button>
+      <button class="tab-btn" data-tab="pc" type="button">💻 PC / MacBook</button>
+      <button class="tab-btn" data-tab="android" type="button">🤖 Android Web</button>
+    </div>
+
+    <!-- iOS Panel -->
+    <section id="panel-ios" class="panel active">
+      <div class="panel-title">📱 Cách dùng trên iPhone / iPad (Safari — Miễn phí 100%)</div>
+      <div class="note">
+        💡 Nếu bạn đang mở trang này bên trong app TikTok, hãy bấm nút <b>⋯</b> góc trên bên phải → chọn <b>Mở trong trình duyệt (Safari)</b> trước khi làm 3 bước dưới nha!
+      </div>
+      <div class="step-list">
+        <div class="step">
+          <span class="step-num">1</span>
+          <div class="step-body">
+            Tải ứng dụng mã nguồn mở miễn phí <b>Userscripts</b> chính chủ trên App Store (dùng để chạy tiện ích trên Safari iPhone):
+            <a class="cta-btn cta-secondary" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener">🍏 Mở App Store tải "Userscripts"</a>
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-num">2</span>
+          <div class="step-body">
+            Mở <b>Cài đặt</b> của iPhone → <b>Ứng dụng</b> → <b>Safari</b> → <b>Phần mở rộng (Extensions)</b> → Bật <b>Userscripts</b> lên và chọn <b>Cho phép (Always Allow)</b> cho các trang web.
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-num">3</span>
+          <div class="step-body">
+            Bấm nút bên dưới bằng <b>Safari</b> → Bấm biểu tượng <b>mảnh ghép 🧩 (Userscripts)</b> trên thanh địa chỉ Safari → bấm <b>Tap to install (Cài đặt)</b> là xong!
+            <a class="cta-btn cta-primary" href="duckchess.user.js">⚡ Cài đặt duckchess.user.js (1 Chạm)</a>
+          </div>
+        </div>
+      </div>
+      <div class="quick-links">
+        <a class="play-link" href="https://www.chess.com/play/computer" target="_blank" rel="noopener">♟ Mở Chess.com</a>
+        <a class="play-link" href="https://lichess.org/" target="_blank" rel="noopener">♞ Mở Lichess.org</a>
+      </div>
+    </section>
+
+    <!-- PC / Mac Panel -->
+    <section id="panel-pc" class="panel">
+      <div class="panel-title">💻 Cách cài trên Máy tính Windows &amp; MacBook</div>
+      <div class="step-list">
+        <div class="step">
+          <span class="step-num">A</span>
+          <div class="step-body">
+            <b>Cách 1 — Cài 1 Chạm qua Tampermonkey (Chrome / Cốc Cốc / Edge / Brave / Safari / Firefox):</b><br/>
+            1. Cài tiện ích <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener" style="color:#d9ff48">Tampermonkey</a> lên trình duyệt (nếu chưa có).<br/>
+            2. Bấm nút dưới đây rồi bấm <b>Install (Cài đặt)</b> là tự động kích hoạt &amp; tự cập nhật bản mới:
+            <a class="cta-btn cta-primary" href="duckchess.user.js">⚡ Cài đặt duckchess.user.js (1 Click)</a>
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-num">B</span>
+          <div class="step-body">
+            <b>Cách 2 — Cài trực tiếp gói Extension độc lập (Không cần Tampermonkey):</b><br/>
+            1. Tải file gói tiện ích bên dưới về máy và <b>Giải nén (Extract)</b> ra một thư mục.<br/>
+            2. Mở thanh địa chỉ gõ <code>chrome://extensions</code> (hoặc <code>edge://extensions</code> / <code>coccoc://extensions</code>) → Gạt bật <b>Chế độ nhà phát triển (Developer mode)</b> góc trên bên phải.<br/>
+            3. Bấm <b>Tải tiện ích đã giải nén (Load unpacked)</b> → chọn thư mục vừa giải nén là xong!
+            <a class="cta-btn cta-secondary" href="duckchess-extension.zip" download>📦 Tải gói duckchess-extension.zip</a>
+          </div>
+        </div>
+      </div>
+      <div class="quick-links">
+        <a class="play-link" href="https://www.chess.com/play/computer" target="_blank" rel="noopener">♟ Mở Chess.com</a>
+        <a class="play-link" href="https://lichess.org/" target="_blank" rel="noopener">♞ Mở Lichess.org</a>
+      </div>
+    </section>
+
+    <!-- Android Panel -->
+    <section id="panel-android" class="panel">
+      <div class="panel-title">🤖 Cách dùng trên Android (Không cần cài file APK)</div>
+      <div class="step-list">
+        <div class="step">
+          <span class="step-num">1</span>
+          <div class="step-body">
+            Tải trình duyệt hỗ trợ tiện ích mở rộng chính chủ trên <b>CH Play</b> như <b>Microsoft Edge</b>, <b>Firefox</b> hoặc <b>Lemur Browser</b>, sau đó bật tiện ích <b>Tampermonkey</b> (hoặc trên Lemur có thể nạp thẳng file <code>.zip</code>).
+          </div>
+        </div>
+        <div class="step">
+          <span class="step-num">2</span>
+          <div class="step-body">
+            Mở trang này trong trình duyệt đó, bấm nút dưới đây → chọn <b>Install (Cài đặt)</b> rồi vào <b>Chess.com</b> hoặc <b>Lichess.org</b> chơi mượt 100%!
+            <a class="cta-btn cta-primary" href="duckchess.user.js">⚡ Cài đặt duckchess.user.js</a>
+            <a class="cta-btn cta-secondary" href="duckchess-extension.zip" download>📦 Hoặc tải gói duckchess-extension.zip</a>
+          </div>
+        </div>
+      </div>
+      <div class="note">
+        📱 Nếu bạn thích dùng bản <b>Ứng dụng Android độc lập (.apk)</b> có sẵn màn hình Web Cờ &amp; Khung nổi hệ thống, bạn vẫn có thể tải tại <a href="https://github.com/duckconvitt/duckchess-android/releases/latest" target="_blank" rel="noopener" style="color:#d9ff48;font-weight:600">duckchess-android Releases</a>.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const btns = document.querySelectorAll(".tab-btn");
+      const panels = {
+        ios: document.getElementById("panel-ios"),
+        pc: document.getElementById("panel-pc"),
+        android: document.getElementById("panel-android")
+      };
+
+      function activate(key) {
+        btns.forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-tab") === key);
+        });
+        Object.keys(panels).forEach(function (k) {
+          panels[k].classList.toggle("active", k === key);
+        });
+      }
+
+      btns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          activate(b.getAttribute("data-tab"));
+        });
+      });
+
+      const ua = navigator.userAgent || "";
+      if (/android/i.test(ua)) {
+        activate("android");
+      } else if (/iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+        activate("ios");
+      } else {
+        activate("pc");
+      }
+    })();
+  </script>
+</body>
+</html>
