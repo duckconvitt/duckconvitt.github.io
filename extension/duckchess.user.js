@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.5.0
-// @description  Gợi ý nước đi Stockfish WASM trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
+// @version      2.6.0
+// @description  Gợi ý nước đi Stockfish WASM trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove, Free 5 ván/ngày & VIP 20k/tháng) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        *://*.chess.com/*
 // @match        *://chess.com/*
@@ -11,6 +11,9 @@
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_xmlhttpRequest
+// @grant        GM.xmlHttpRequest
+// @connect      duckchess.chesstutor.workers.dev
 // @homepageURL  https://duckconvitt.github.io/
 // @downloadURL  https://duckconvitt.github.io/extension/duckchess.user.js
 // @updateURL    https://duckconvitt.github.io/extension/duckchess.user.js
@@ -25,7 +28,7 @@
 /* ==================== contracts.js ==================== */
 /**
  * DuckChess Universal Browser Extension & iOS Safari Userscript
- * Stage 2 Locked Data & Module Contracts
+ * Stage 2 Locked Data & Module Contracts (v2.6.0 — Auth + Daily 5-Game Quota + 20k/month VietQR VIP)
  *
  * Compatible with:
  * - iOS / iPadOS Safari ("Userscripts" app, "Stay", "Orion Browser")
@@ -37,8 +40,29 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.5.0";
+  NS.VERSION = "2.6.0";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
+  NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
+  NS.API_BASE_URL =
+    typeof root.__DUCKCHESS_API_BASE_URL__ === "string" && root.__DUCKCHESS_API_BASE_URL__
+      ? root.__DUCKCHESS_API_BASE_URL__
+      : "https://duckchess.chesstutor.workers.dev";
+
+  NS.BILLING_CONSTANTS = Object.freeze({
+    FREE_DAILY_LIMIT: 5,
+    CONSUME_MIN_PLY: 4,
+    VIP_PRICE_VND: 20000,
+    VIP_DURATION_DAYS: 30,
+    POLL_INTERVAL_MS: 3000
+  });
+
+  /** @enum {string} */
+  NS.AccessGateCode = Object.freeze({
+    ALLOWED: "ALLOWED",
+    AUTH_REQUIRED: "AUTH_REQUIRED",
+    DAILY_LIMIT_REACHED: "DAILY_LIMIT_REACHED",
+    CHECKING: "CHECKING"
+  });
 
   /** @enum {string} */
   NS.MoveCategory = Object.freeze({
@@ -77,56 +101,57 @@
   });
 
   /**
-   * Normalized Board Snapshot emitted by site DOM adapters (chesscom.js / lichess.js):
-   * @typedef {Object} DomBoardSnapshot
-   * @property {"chesscom"|"lichess"} site
-   * @property {HTMLElement} boardEl          - Anchor DOM element for boundingClientRect()
-   * @property {"white"|"black"} orientation  - Which army sits at the bottom of the screen
-   * @property {string} boardFen              - 8-rank piece placement FEN (e.g. "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
-   * @property {number} pieceCount            - Total pieces on board (2..32)
-   * @property {number[]|null} highlightPair  - [sqA, sqB] (0..63, a1=0..h8=63) of committed last move, excluding red premoves
-   * @property {number|null} singleHighlight  - Single highlighted square (0..63) if only 1 square highlighted
-   * @property {string[]} sanMoves            - Ordered SAN tokens up to active/selected ply (figurine-resolved)
-   * @property {boolean} isDragging           - True while user is actively dragging a piece
-   * @property {boolean} isViewingHistory     - True when user clicked "<" to inspect an earlier move
-   * @property {"w"|"b"|null} clockTurnHint   - Active clock turn hint if visible in DOM
+   * Quota & VIP Snapshot managed by `DuckChess.AuthQuotaService`:
+   * @typedef {Object} AuthQuotaSnapshot
+   * @property {boolean} authenticated
+   * @property {boolean} loading
+   * @property {{id: string, displayName: string, username: string, email: string|null, publicCode: string, pictureUrl: string|null}|null} user
+   * @property {boolean} isVip
+   * @property {number} vipUntilMs
+   * @property {number} vipDaysLeft
+   * @property {number} dailyLimit
+   * @property {number} gamesUsedToday
+   * @property {number} gamesLeftToday
+   * @property {string} dateVn
+   * @property {number} nextResetAtMs
+   * @property {"ALLOWED"|"AUTH_REQUIRED"|"DAILY_LIMIT_REACHED"|"CHECKING"} gateCode
+   * @property {Object|null} payment
+   * @property {string|null} errorText
    */
 
-  /**
-   * Reconciled Game State emitted by ChessCore.GameStateSynchronizer:
-   * @typedef {Object} SyncedGameState
-   * @property {string} fen                   - Complete 6-field legal FEN
-   * @property {string} boardFen              - First field of FEN
-   * @property {"w"|"b"} turn                 - Side to move
-   * @property {"white"|"black"} orientation  - Player's bottom orientation
-   * @property {boolean} isMyTurn             - True if turn matches orientation
-   * @property {string[]} movesUci            - Known UCI move history from standard start (empty if mid-game/puzzle setup)
-   * @property {string|null} lastMoveUci      - Last move in UCI (e.g. "e2e4")
-   * @property {boolean} isViewingHistory
-   */
+  NS.readPersistedString = function readPersistedString(key) {
+    try {
+      if (typeof GM_getValue === "function") {
+        const gmVal = GM_getValue(key, null);
+        if (gmVal) return typeof gmVal === "string" ? gmVal : JSON.stringify(gmVal);
+      }
+    } catch (_) {}
+    try {
+      if (typeof localStorage !== "undefined") {
+        return localStorage.getItem(key);
+      }
+    } catch (_) {}
+    return null;
+  };
 
-  /**
-   * Move Suggestion item rendered by OverlayRenderer & FloatingHud:
-   * @typedef {Object} MoveSuggestion
-   * @property {string} move                  - UCI move ("e2e4", "e7e8q")
-   * @property {string} san                   - Readable SAN ("e4", "Mã f6", "Nxf7!!")
-   * @property {string} category              - NS.MoveCategory value
-   * @property {{type: "CP"|"MATE", value: number}|null} evaluation - White-perspective score (CP or MATE)
-   * @property {number} depth
-   * @property {number} lossCp
-   * @property {string|null} reason           - Optional Vietnamese tactical/opening note
-   * @property {string[]} pv
-   */
+  NS.writePersistedString = function writePersistedString(key, value) {
+    const str = value === null || value === undefined ? "" : String(value);
+    try {
+      if (typeof GM_setValue === "function") {
+        GM_setValue(key, str);
+      }
+    } catch (_) {}
+    try {
+      if (typeof localStorage !== "undefined") {
+        if (!str) localStorage.removeItem(key);
+        else localStorage.setItem(key, str);
+      }
+    } catch (_) {}
+  };
 
   NS.loadSettings = function loadSettings() {
     try {
-      let raw = null;
-      if (typeof GM_getValue === "function") {
-        raw = GM_getValue(NS.STORAGE_KEY, null);
-      }
-      if (!raw && typeof localStorage !== "undefined") {
-        raw = localStorage.getItem(NS.STORAGE_KEY);
-      }
+      const raw = NS.readPersistedString(NS.STORAGE_KEY);
       if (!raw) return Object.assign({}, NS.DEFAULT_SETTINGS);
       const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
       return Object.assign({}, NS.DEFAULT_SETTINGS, parsed || {});
@@ -137,17 +162,7 @@
 
   NS.saveSettings = function saveSettings(nextSettings) {
     const merged = Object.assign({}, NS.DEFAULT_SETTINGS, nextSettings || {});
-    const serialized = JSON.stringify(merged);
-    try {
-      if (typeof GM_setValue === "function") {
-        GM_setValue(NS.STORAGE_KEY, serialized);
-      }
-    } catch (_) {}
-    try {
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem(NS.STORAGE_KEY, serialized);
-      }
-    } catch (_) {}
+    NS.writePersistedString(NS.STORAGE_KEY, JSON.stringify(merged));
     return merged;
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);
@@ -4147,6 +4162,773 @@
   NS.EngineService = EngineService;
 })(typeof globalThis !== "undefined" ? globalThis : window);
 
+/* ==================== auth-quota-service.js ==================== */
+/**
+ * DuckChess Universal Browser Extension & iOS Safari Userscript
+ * Auth, Daily 5-Game Quota (`00:00 UTC+7`), and Automatic 20k/month VietQR Service (`src/auth-quota-service.js`)
+ *
+ * Transport Fallback Order (100% immune to Lichess & Chess.com `connect-src` CSP):
+ *   1. MV3 Extension Service Worker (`chrome.runtime.sendMessage` -> `background.js`)
+ *   2. Userscript Privileged XHR (`GM_xmlhttpRequest` / `GM.xmlHttpRequest`)
+ *   3. Direct `window.fetch`
+ */
+(function (root) {
+  "use strict";
+
+  const NS = (root.DuckChess = root.DuckChess || {});
+
+  const INITIAL_BOARD_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+  const TOKEN_RE = /^[0-9a-f]{64}$/i;
+  const SESSION_REMATCH_KEY = "dc_ext_rematch_seq_v26";
+  const SESSION_ACTIVE_HASH_KEY = "dc_ext_active_game_hash_v26";
+
+  function randomHex(byteLen) {
+    const arr = new Uint8Array(byteLen);
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < byteLen; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    let out = "";
+    for (let i = 0; i < arr.length; i++) {
+      out += arr[i].toString(16).padStart(2, "0");
+    }
+    return out;
+  }
+
+  function fnv1aHex(str) {
+    let h = 0x811c9dc5;
+    const s = String(str || "");
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16).padStart(8, "0");
+  }
+
+  function getVietnamDateLocal(nowMs) {
+    const shifted = (nowMs || Date.now()) + 7 * 3600 * 1000;
+    return new Date(shifted).toISOString().slice(0, 10);
+  }
+
+  function readSessionVal(key) {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        return sessionStorage.getItem(key);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function writeSessionVal(key, val) {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        if (val === null || val === undefined || val === "") sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, String(val));
+      }
+    } catch (_) {}
+  }
+
+  class AuthQuotaService {
+    constructor(options) {
+      const opts = options || {};
+      this.apiBaseUrl = String(opts.apiBaseUrl || NS.API_BASE_URL || "https://duckchess.chesstutor.workers.dev").replace(/\/+$/, "");
+      this._onChange = typeof opts.onChange === "function" ? opts.onChange : null;
+      this._onVipUnlocked = typeof opts.onVipUnlocked === "function" ? opts.onVipUnlocked : null;
+
+      this._token = null;
+      this._user = null;
+      this._quota = null;
+      this._loading = false;
+      this._errorText = null;
+
+      this._leasedDateVn = getVietnamDateLocal();
+      this._leasedHashesToday = new Set();
+      this._rejectedHashesToday = new Set();
+      this._inflightConsumeKey = "";
+      this._inflightConsumePromise = null;
+
+      this._hadMidGameBoard = false;
+      this._rematchSeq = Number(readSessionVal(SESSION_REMATCH_KEY) || "1") || 1;
+      this._lastPathKey = "";
+
+      this._handoffPollTimer = null;
+      this._billingPollTimer = null;
+      this._upgradeModalOpen = false;
+      this._onMessageBound = null;
+
+      this._restorePersistedAuth();
+    }
+
+    init() {
+      this._installPostMessageListener();
+      if (this._token) {
+        this.refreshQuotaStatus(true);
+      } else {
+        this._emitChange();
+      }
+    }
+
+    destroy() {
+      this._stopHandoffPolling();
+      this._stopBillingPolling();
+      if (this._onMessageBound && typeof window !== "undefined") {
+        window.removeEventListener("message", this._onMessageBound);
+      }
+    }
+
+    _restorePersistedAuth() {
+      try {
+        const raw = NS.readPersistedString ? NS.readPersistedString(NS.AUTH_STORAGE_KEY) : null;
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.token === "string" && TOKEN_RE.test(parsed.token.trim())) {
+          this._token = parsed.token.trim();
+          this._user = parsed.user || null;
+          this._quota = parsed.quota || null;
+          if (Array.isArray(parsed.leasedHashes) && parsed.leasedDateVn === getVietnamDateLocal()) {
+            for (let i = 0; i < parsed.leasedHashes.length; i++) {
+              this._leasedHashesToday.add(String(parsed.leasedHashes[i]));
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    _persistAuth() {
+      if (!NS.writePersistedString) return;
+      if (!this._token) {
+        NS.writePersistedString(NS.AUTH_STORAGE_KEY, "");
+        return;
+      }
+      const payload = {
+        token: this._token,
+        user: this._user,
+        quota: this._quota,
+        leasedDateVn: this._leasedDateVn,
+        leasedHashes: Array.from(this._leasedHashesToday).slice(-20)
+      };
+      NS.writePersistedString(NS.AUTH_STORAGE_KEY, JSON.stringify(payload));
+    }
+
+    _rolloverDayIfNeeded() {
+      const todayVn = getVietnamDateLocal();
+      if (this._leasedDateVn !== todayVn) {
+        this._leasedDateVn = todayVn;
+        this._leasedHashesToday.clear();
+        this._rejectedHashesToday.clear();
+        if (this._quota && !this._quota.isVip) {
+          this._quota.dateVn = todayVn;
+          this._quota.gamesUsedToday = 0;
+          this._quota.gamesLeftToday = NS.BILLING_CONSTANTS ? NS.BILLING_CONSTANTS.FREE_DAILY_LIMIT : 5;
+        }
+        this._persistAuth();
+      }
+    }
+
+    _installPostMessageListener() {
+      if (typeof window === "undefined" || this._onMessageBound) return;
+      let expectedOrigin = "";
+      try {
+        expectedOrigin = new URL(this.apiBaseUrl).origin;
+      } catch (_) {}
+
+      this._onMessageBound = (ev) => {
+        if (!ev || !ev.data || typeof ev.data !== "object") return;
+        if (expectedOrigin && ev.origin !== expectedOrigin) return;
+        if (ev.data.type !== "DUCKCHESS_EXT_AUTH") return;
+        const tok = String(ev.data.token || "").trim();
+        if (!TOKEN_RE.test(tok)) return;
+        this._stopHandoffPolling();
+        this._acceptAuthenticatedSession(tok, ev.data.user || null, ev.data.quota || null);
+      };
+      window.addEventListener("message", this._onMessageBound);
+    }
+
+    _acceptAuthenticatedSession(token, user, quota) {
+      this._token = token;
+      if (user) this._user = user;
+      if (quota) {
+        this._applyQuotaObject(quota);
+      }
+      this._errorText = null;
+      this._loading = false;
+      this._persistAuth();
+      this._emitChange();
+      if (!quota) {
+        this.refreshQuotaStatus(true);
+      }
+    }
+
+    _applyQuotaObject(q) {
+      if (!q || typeof q !== "object") return;
+      const wasVip = Boolean(this._quota && this._quota.isVip);
+      if (q.user) this._user = q.user;
+      this._quota = {
+        isVip: Boolean(q.isVip),
+        vipUntilMs: Number(q.vipUntilMs || 0),
+        vipDaysLeft: Number(q.vipDaysLeft || 0),
+        dailyLimit: Number(q.dailyLimit || 5),
+        gamesUsedToday: Number(q.gamesUsedToday || 0),
+        gamesLeftToday: Number(q.gamesLeftToday !== undefined ? q.gamesLeftToday : 5),
+        dateVn: String(q.dateVn || getVietnamDateLocal()),
+        nextResetAtMs: Number(q.nextResetAtMs || 0),
+        payment: q.payment || (this._quota && this._quota.payment) || null
+      };
+      if (this._quota.isVip) {
+        this._rejectedHashesToday.clear();
+        if (!wasVip) {
+          this._upgradeModalOpen = false;
+          this._stopBillingPolling();
+          if (this._onVipUnlocked) {
+            try {
+              this._onVipUnlocked(this.getSnapshot());
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    async _apiRequest(method, path, bodyObj) {
+      const headers = {
+        "Accept": "application/json",
+        "X-DuckChess-Client": "ext-universal-v26"
+      };
+      if (this._token) {
+        headers["Authorization"] = "Bearer " + this._token;
+      }
+      if (bodyObj !== undefined && bodyObj !== null) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      // Tier 1: MV3 Extension Service Worker background proxy
+      const extRuntime =
+        typeof chrome !== "undefined" && chrome && chrome.runtime && typeof chrome.runtime.sendMessage === "function" && chrome.runtime.id
+          ? chrome.runtime
+          : typeof browser !== "undefined" && browser && browser.runtime && typeof browser.runtime.sendMessage === "function"
+          ? browser.runtime
+          : null;
+
+      if (extRuntime) {
+        const bgResult = await new Promise((resolve) => {
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              resolve(null);
+            }
+          }, 8000);
+          try {
+            extRuntime.sendMessage(
+              {
+                type: "DUCKCHESS_API_FETCH",
+                apiBaseUrl: this.apiBaseUrl,
+                method: method,
+                path: path,
+                headers: headers,
+                body: bodyObj || null
+              },
+              (resp) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                const lastErr =
+                  typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.lastError
+                    ? chrome.runtime.lastError
+                    : null;
+                if (lastErr || !resp || typeof resp !== "object") {
+                  resolve(null);
+                  return;
+                }
+                resolve(resp);
+              }
+            );
+          } catch (_) {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(null);
+            }
+          }
+        });
+        if (bgResult && bgResult.status > 0) {
+          return bgResult;
+        }
+      }
+
+      // Tier 2: Userscript GM_xmlhttpRequest / GM.xmlHttpRequest (CSP-exempt on Lichess & Chess.com)
+      const gmXhr =
+        typeof GM_xmlhttpRequest === "function"
+          ? GM_xmlhttpRequest
+          : typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function"
+          ? GM.xmlHttpRequest.bind(GM)
+          : null;
+
+      if (gmXhr) {
+        const gmRes = await new Promise((resolve) => {
+          try {
+            gmXhr({
+              method: method,
+              url: this.apiBaseUrl + path,
+              headers: headers,
+              data: bodyObj ? JSON.stringify(bodyObj) : undefined,
+              timeout: 10000,
+              onload: function (res) {
+                let data = {};
+                try {
+                  data = res.responseText ? JSON.parse(res.responseText) : {};
+                } catch (_) {
+                  data = { ok: false, error: "Phản hồi JSON không hợp lệ." };
+                }
+                resolve({
+                  ok: res.status >= 200 && res.status < 300,
+                  status: res.status,
+                  data: data
+                });
+              },
+              onerror: function () {
+                resolve(null);
+              },
+              ontimeout: function () {
+                resolve(null);
+              }
+            });
+          } catch (_) {
+            resolve(null);
+          }
+        });
+        if (gmRes) return gmRes;
+      }
+
+      // Tier 3: Direct window.fetch (skip on lichess.org when neither MV3 runtime nor GM_xmlhttpRequest is present,
+      // avoiding Lichess's strict connect-src CSP console error and delegating smoothly to postMessage + persisted quota)
+      const currentHost =
+        typeof window !== "undefined" && window.location
+          ? String(window.location.hostname || "").toLowerCase()
+          : "";
+      if (/(?:^|\.)lichess\.org$/.test(currentHost)) {
+        return {
+          ok: false,
+          status: 0,
+          data: { ok: false, cspRestricted: true }
+        };
+      }
+
+      try {
+        const fetchOpts = {
+          method: method,
+          headers: headers,
+          cache: "no-store",
+          credentials: "omit"
+        };
+        if (bodyObj !== undefined && bodyObj !== null && method !== "GET") {
+          fetchOpts.body = JSON.stringify(bodyObj);
+        }
+        const res = await fetch(this.apiBaseUrl + path, fetchOpts);
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (_) {}
+        return {
+          ok: res.ok,
+          status: res.status,
+          data: data
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          status: 0,
+          data: { ok: false, error: "Không thể kết nối máy chủ DuckChess." }
+        };
+      }
+    }
+
+    openLoginPopup() {
+      const handoffId = randomHex(16);
+      const origin = typeof window !== "undefined" && window.location ? window.location.origin : "";
+      const popupUrl =
+        this.apiBaseUrl +
+        "/api/ext/auth/popup?handoff=" +
+        encodeURIComponent(handoffId) +
+        "&origin=" +
+        encodeURIComponent(origin);
+
+      if (typeof window !== "undefined") {
+        const w = 430;
+        const h = 650;
+        const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || 1024) - w) / 2));
+        const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || 768) - h) / 2));
+        const win = window.open(
+          popupUrl,
+          "duckchess_ext_auth",
+          "popup=yes,width=" + w + ",height=" + h + ",left=" + left + ",top=" + top
+        );
+        if (!win) {
+          window.open(popupUrl, "_blank", "noopener");
+        }
+      }
+
+      this._startHandoffPolling(handoffId);
+      return handoffId;
+    }
+
+    _startHandoffPolling(handoffId) {
+      this._stopHandoffPolling();
+      const startedAt = Date.now();
+      this._handoffPollTimer = setInterval(async () => {
+        if (Date.now() - startedAt > 180000) {
+          this._stopHandoffPolling();
+          return;
+        }
+        const res = await this._apiRequest("GET", "/api/ext/auth/poll?handoff=" + encodeURIComponent(handoffId));
+        if (res && res.ok && res.data && res.data.ready && TOKEN_RE.test(String(res.data.token || ""))) {
+          this._stopHandoffPolling();
+          this._acceptAuthenticatedSession(res.data.token, res.data.user || null, res.data.quota || null);
+        }
+      }, 1500);
+    }
+
+    _stopHandoffPolling() {
+      if (this._handoffPollTimer) {
+        clearInterval(this._handoffPollTimer);
+        this._handoffPollTimer = null;
+      }
+    }
+
+    async applyManualToken(rawToken) {
+      const cleaned = String(rawToken || "").trim();
+      if (!TOKEN_RE.test(cleaned)) {
+        this._errorText = "Mã đăng nhập không hợp lệ (cần đúng 64 ký tự hex đã sao chép).";
+        this._emitChange();
+        return false;
+      }
+      this._token = cleaned;
+      this._loading = true;
+      this._errorText = null;
+      this._emitChange();
+      const ok = await this.refreshQuotaStatus(false);
+      return ok;
+    }
+
+    async logout() {
+      this._stopBillingPolling();
+      this._stopHandoffPolling();
+      if (this._token) {
+        this._apiRequest("POST", "/api/ext/auth/logout", {}).catch(() => {});
+      }
+      this._token = null;
+      this._user = null;
+      this._quota = null;
+      this._errorText = null;
+      this._upgradeModalOpen = false;
+      this._leasedHashesToday.clear();
+      this._rejectedHashesToday.clear();
+      writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
+      this._persistAuth();
+      this._emitChange();
+    }
+
+    async refreshQuotaStatus(silent) {
+      if (!this._token) {
+        this._emitChange();
+        return false;
+      }
+      this._rolloverDayIfNeeded();
+      if (!silent) {
+        this._loading = true;
+        this._errorText = null;
+        this._emitChange();
+      }
+      const res = await this._apiRequest("GET", "/api/ext/quota/status");
+      this._loading = false;
+      if (res && res.status === 401) {
+        this._token = null;
+        this._user = null;
+        this._quota = null;
+        this._persistAuth();
+        this._emitChange();
+        return false;
+      }
+      if (!res || !res.ok || !res.data || !res.data.ok) {
+        if (!silent) {
+          this._errorText = (res && res.data && res.data.error) || "Không kiểm tra được trạng thái tài khoản.";
+        }
+        this._emitChange();
+        return false;
+      }
+      this._errorText = null;
+      this._applyQuotaObject(res.data);
+      this._persistAuth();
+      this._emitChange();
+      return true;
+    }
+
+    setUpgradeModalOpen(open) {
+      const next = Boolean(open);
+      this._upgradeModalOpen = next;
+      if (next && this._token) {
+        this.refreshQuotaStatus(true);
+        this._startBillingPolling();
+      } else {
+        this._stopBillingPolling();
+      }
+      this._emitChange();
+    }
+
+    isUpgradeModalOpen() {
+      return this._upgradeModalOpen;
+    }
+
+    _startBillingPolling() {
+      this._stopBillingPolling();
+      const intervalMs = (NS.BILLING_CONSTANTS && NS.BILLING_CONSTANTS.POLL_INTERVAL_MS) || 3000;
+      this._billingPollTimer = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
+        if (!this._token || (this._quota && this._quota.isVip)) {
+          this._stopBillingPolling();
+          return;
+        }
+        this.refreshQuotaStatus(true);
+      }, intervalMs);
+    }
+
+    _stopBillingPolling() {
+      if (this._billingPollTimer) {
+        clearInterval(this._billingPollTimer);
+        this._billingPollTimer = null;
+      }
+    }
+
+    _computeGameIdentity(site, synced, snapshot) {
+      const movesUci = Array.isArray(synced.movesUci) ? synced.movesUci : [];
+      const sanMoves = snapshot && Array.isArray(snapshot.sanMoves) ? snapshot.sanMoves : [];
+      const pieceCount = snapshot && typeof snapshot.pieceCount === "number" ? snapshot.pieceCount : 32;
+      const isInitialBoard = synced.boardFen === INITIAL_BOARD_FEN;
+
+      let ply = Math.max(movesUci.length, sanMoves.length);
+      if (ply === 0 && !isInitialBoard) {
+        // Mid-game board without DOM move list -> treat as active mid-game (>= 4 plies)
+        ply = 4;
+      }
+
+      const rawPath =
+        typeof window !== "undefined" && window.location
+          ? String(window.location.pathname || "/")
+          : "/";
+      const cleanPath = rawPath.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 32) || "root";
+
+      if (this._lastPathKey && this._lastPathKey !== cleanPath) {
+        // Navigated to a different game URL
+        this._hadMidGameBoard = false;
+        writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
+      }
+      this._lastPathKey = cleanPath;
+
+      // Detect new game / rematch on the same SPA route (e.g. /play/computer/logic-BOT)
+      if (ply <= 1 && (isInitialBoard || pieceCount >= 32)) {
+        if (this._hadMidGameBoard) {
+          this._hadMidGameBoard = false;
+          this._rematchSeq += 1;
+          writeSessionVal(SESSION_REMATCH_KEY, String(this._rematchSeq));
+          writeSessionVal(SESSION_ACTIVE_HASH_KEY, "");
+        }
+      } else if (ply >= 4) {
+        this._hadMidGameBoard = true;
+      }
+
+      if (ply < 4) {
+        return { ply: ply, gameHash: "" };
+      }
+
+      // Reuse persisted active gameHash across F5 reloads mid-game
+      const savedActiveHash = readSessionVal(SESSION_ACTIVE_HASH_KEY);
+      const expectedPrefix = `${site}_${synced.orientation}_${cleanPath}_s${this._rematchSeq}_`;
+      if (savedActiveHash && savedActiveHash.indexOf(expectedPrefix) === 0) {
+        return { ply: ply, gameHash: savedActiveHash };
+      }
+
+      const openingAnchor =
+        movesUci.length >= 4
+          ? movesUci.slice(0, 4).join("")
+          : sanMoves.length >= 4
+          ? fnv1aHex(sanMoves.slice(0, 4).join("|"))
+          : fnv1aHex(synced.boardFen);
+
+      const gameHash = (expectedPrefix + openingAnchor).replace(/[^a-zA-Z0-9_:-]/g, "").slice(0, 76);
+      writeSessionVal(SESSION_ACTIVE_HASH_KEY, gameHash);
+      return { ply: ply, gameHash: gameHash };
+    }
+
+    /**
+     * Checks whether the current board position is allowed to display Stockfish move suggestions.
+     * Consumes 1 of the 5 daily free games only when `ply >= 4` (idempotent across F5 reloads).
+     */
+    async checkAndConsumeForPosition(site, synced, snapshot) {
+      this._rolloverDayIfNeeded();
+
+      if (!this._token) {
+        return { allowed: false, code: NS.AccessGateCode.AUTH_REQUIRED };
+      }
+
+      if (this._quota && this._quota.isVip && this._quota.vipUntilMs > Date.now()) {
+        return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+      }
+
+      const minPly = (NS.BILLING_CONSTANTS && NS.BILLING_CONSTANTS.CONSUME_MIN_PLY) || 4;
+      const { ply, gameHash } = this._computeGameIdentity(site, synced, snapshot);
+
+      if (ply < minPly) {
+        if (this._quota && this._quota.gamesUsedToday >= (this._quota.dailyLimit || 5)) {
+          this._openUpgradeOnLimit();
+          return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
+        }
+        return { allowed: true, code: NS.AccessGateCode.ALLOWED, previewOnly: true };
+      }
+
+      if (this._leasedHashesToday.has(gameHash)) {
+        return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+      }
+
+      if (
+        this._rejectedHashesToday.has(gameHash) ||
+        (this._quota && this._quota.gamesLeftToday <= 0)
+      ) {
+        this._rejectedHashesToday.add(gameHash);
+        this._openUpgradeOnLimit();
+        return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
+      }
+
+      if (this._inflightConsumeKey === gameHash && this._inflightConsumePromise) {
+        return this._inflightConsumePromise;
+      }
+
+      this._inflightConsumeKey = gameHash;
+      this._inflightConsumePromise = (async () => {
+        const res = await this._apiRequest("POST", "/api/ext/quota/consume", {
+          gameHash: gameHash,
+          site: site,
+          ply: ply
+        });
+
+        this._inflightConsumeKey = "";
+        this._inflightConsumePromise = null;
+
+        if (res && res.status === 401) {
+          this._token = null;
+          this._user = null;
+          this._quota = null;
+          this._persistAuth();
+          this._emitChange();
+          return { allowed: false, code: NS.AccessGateCode.AUTH_REQUIRED };
+        }
+
+        if (!res || !res.ok || !res.data || !res.data.ok) {
+          // Graceful CSP / offline fallback when authenticated via postMessage on strict-CSP iOS Safari Lichess
+          if ((!res || res.status === 0) && this._token) {
+            const curQ = this._quota || {
+              isVip: false,
+              vipUntilMs: 0,
+              vipDaysLeft: 0,
+              dailyLimit: 5,
+              gamesUsedToday: 0,
+              gamesLeftToday: 5,
+              dateVn: getVietnamDateLocal(),
+              nextResetAtMs: 0,
+              payment: null
+            };
+            if (curQ.isVip && curQ.vipUntilMs > Date.now()) {
+              return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+            }
+            if (curQ.gamesUsedToday >= (curQ.dailyLimit || 5)) {
+              this._rejectedHashesToday.add(gameHash);
+              this._openUpgradeOnLimit();
+              this._emitChange();
+              return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
+            }
+            curQ.gamesUsedToday += 1;
+            curQ.gamesLeftToday = Math.max(0, (curQ.dailyLimit || 5) - curQ.gamesUsedToday);
+            this._quota = curQ;
+            this._leasedHashesToday.add(gameHash);
+            this._errorText = null;
+            this._persistAuth();
+            this._emitChange();
+            return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+          }
+
+          this._errorText = (res && res.data && res.data.error) || "Lỗi đồng bộ lượt chơi miễn phí.";
+          this._emitChange();
+          return { allowed: false, code: NS.AccessGateCode.CHECKING };
+        }
+
+        this._errorText = null;
+        this._applyQuotaObject(res.data);
+
+        if (res.data.allowed) {
+          this._leasedHashesToday.add(gameHash);
+          this._persistAuth();
+          this._emitChange();
+          return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+        }
+
+        this._rejectedHashesToday.add(gameHash);
+        this._persistAuth();
+        this._openUpgradeOnLimit();
+        this._emitChange();
+        return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
+      })();
+
+      return this._inflightConsumePromise;
+    }
+
+    _openUpgradeOnLimit() {
+      if (!this._upgradeModalOpen) {
+        this._upgradeModalOpen = true;
+        this._startBillingPolling();
+      }
+    }
+
+    getSnapshot(activeGateOverride) {
+      this._rolloverDayIfNeeded();
+      const q = this._quota;
+      const isVip = Boolean(q && q.isVip && q.vipUntilMs > Date.now());
+      let gateCode = activeGateOverride || NS.AccessGateCode.ALLOWED;
+      if (!this._token) {
+        gateCode = NS.AccessGateCode.AUTH_REQUIRED;
+      } else if (!activeGateOverride && !isVip && q && q.gamesLeftToday <= 0 && this._upgradeModalOpen) {
+        gateCode = NS.AccessGateCode.DAILY_LIMIT_REACHED;
+      }
+
+      return {
+        authenticated: Boolean(this._token),
+        loading: this._loading,
+        user: this._user,
+        isVip: isVip,
+        vipUntilMs: q ? q.vipUntilMs : 0,
+        vipDaysLeft: q ? q.vipDaysLeft : 0,
+        dailyLimit: q ? q.dailyLimit : 5,
+        gamesUsedToday: q ? q.gamesUsedToday : 0,
+        gamesLeftToday: isVip ? 9999 : q ? q.gamesLeftToday : 5,
+        dateVn: q ? q.dateVn : getVietnamDateLocal(),
+        nextResetAtMs: q ? q.nextResetAtMs : 0,
+        payment: q ? q.payment : null,
+        upgradeModalOpen: this._upgradeModalOpen,
+        gateCode: gateCode,
+        errorText: this._errorText
+      };
+    }
+
+    _emitChange() {
+      if (this._onChange) {
+        try {
+          this._onChange(this.getSnapshot());
+        } catch (_) {}
+      }
+    }
+  }
+
+  NS.AuthQuotaService = AuthQuotaService;
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
 /* ==================== adapters/chesscom.js ==================== */
 /**
  * DuckChess Universal Browser Extension & iOS Safari Userscript
@@ -6401,7 +7183,41 @@
     ".dc-toggles{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}",
     ".dc-chip{appearance:none;-webkit-appearance:none;padding:5px 4px;border-radius:7px;border:1px solid rgba(150,198,62,0.28);background:rgba(26,36,27,0.92);color:#9FB195;font-size:10.8px;font-weight:700;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:all 130ms ease;}",
     ".dc-chip[data-on='true']{background:rgba(132,184,48,0.24);border-color:rgba(217,255,72,0.65);color:#D9FF48;}",
-    ".dc-shortcuts{font-size:9.8px;color:#7D9174;text-align:center;padding-top:2px;border-top:1px dashed rgba(150,198,62,0.18);letter-spacing:0.1px;}"
+    ".dc-shortcuts{font-size:9.8px;color:#7D9174;text-align:center;padding-top:2px;border-top:1px dashed rgba(150,198,62,0.18);letter-spacing:0.1px;}",
+    /* Quota Strip & Auth CTA (v2.6) */
+    ".dc-quota-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;border-top:1px solid rgba(150,198,62,0.22);background:rgba(12,18,13,0.92);font-size:11px;}",
+    ".dc-quota-left{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;color:#D6E5CC;}",
+    ".dc-quota-left[data-vip='true']{color:#FDE047;}",
+    ".dc-quota-left[data-low='true']{color:#FBBF24;}",
+    ".dc-quota-left[data-empty='true']{color:#FCA5A5;}",
+    ".dc-cta-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(217,255,72,0.65);border-radius:7px;padding:4px 9px;background:linear-gradient(180deg,#D9FF48 0%,#B7E62E 100%);color:#10180D;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;transition:transform 100ms ease,filter 130ms ease;}",
+    ".dc-cta-btn:hover{filter:brightness(1.06);}",
+    ".dc-cta-btn:active{transform:scale(0.96);}",
+    ".dc-cta-btn.gold{background:linear-gradient(180deg,#FDE047 0%,#F59E0B 100%);border-color:rgba(253,224,71,0.8);color:#1C1304;}",
+    ".dc-ghost-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(150,198,62,0.34);border-radius:7px;padding:3.5px 7px;background:rgba(28,39,29,0.9);color:#C9D7C0;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;}",
+    ".dc-ghost-btn:hover{border-color:rgba(217,255,72,0.6);color:#ECF4E6;}",
+    ".dc-paste-row{display:flex;align-items:center;gap:5px;padding:5px 9px 7px;background:rgba(12,18,13,0.95);border-top:1px dashed rgba(150,198,62,0.2);}",
+    ".dc-paste-inp{flex:1;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid rgba(150,198,62,0.4);background:#151F16;color:#F1F7EC;font-size:11.5px;outline:none;user-select:text;-webkit-user-select:text;}",
+    "@media (max-width:768px){.dc-paste-inp{font-size:16px;}}",
+    /* VietQR 20.000đ / 30 ngày Upgrade Panel */
+    ".dc-pay-panel{border-top:1px solid rgba(250,204,21,0.35);padding:10px 11px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,rgba(20,27,18,0.98) 0%,rgba(12,17,13,0.98) 100%);max-height:min(76vh,460px);overflow-y:auto;-webkit-overflow-scrolling:touch;}",
+    ".dc-pay-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}",
+    ".dc-pay-title{font-size:12.5px;font-weight:800;color:#FDE047;line-height:1.3;}",
+    ".dc-pay-sub{font-size:10.8px;color:#B9C9AF;margin-top:2px;line-height:1.35;}",
+    ".dc-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px;border-radius:11px;background:rgba(26,36,27,0.85);border:1px solid rgba(150,198,62,0.28);}",
+    ".dc-qr-img{width:178px;height:auto;min-height:178px;border-radius:9px;background:#FFFFFF;padding:5px;display:block;object-fit:contain;}",
+    ".dc-tx-grid{width:100%;display:flex;flex-direction:column;gap:4px;font-size:11px;color:#D6E5CC;}",
+    ".dc-tx-line{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;border-radius:7px;background:rgba(15,22,16,0.85);border:1px solid rgba(150,198,62,0.18);}",
+    ".dc-tx-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:800;color:#D9FF48;letter-spacing:0.3px;}",
+    ".dc-poll-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:10.6px;color:#86EFAC;font-weight:600;}",
+    "@keyframes dc-pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.35;transform:scale(0.82);}}",
+    ".dc-dot-live{width:7px;height:7px;border-radius:50%;background:#4ADE80;animation:dc-pulse 1.3s infinite ease-in-out;flex-shrink:0;}",
+    ".dc-pay-actions{display:grid;grid-template-columns:1fr auto;gap:6px;}",
+    ".dc-acct-box{padding:7px 8px;border-radius:9px;background:rgba(23,33,24,0.92);border:1px solid rgba(150,198,62,0.25);display:flex;align-items:center;justify-content:space-between;gap:8px;}",
+    ".dc-acct-meta{min-width:0;display:flex;flex-direction:column;gap:1px;}",
+    ".dc-acct-name{font-size:11.5px;font-weight:800;color:#ECF4E6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".dc-acct-sub{font-size:10px;color:#98AB8D;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".dc-err-strip{padding:5px 9px;background:rgba(127,29,29,0.55);border-top:1px solid rgba(248,113,113,0.4);color:#FECACA;font-size:10.6px;display:flex;align-items:center;justify-content:space-between;gap:6px;}"
   ].join("\n");
 
   function clamp(val, min, max) {
@@ -6675,6 +7491,12 @@
         : typeof opts.onRefresh === "function"
         ? opts.onRefresh
         : null;
+    this._onLoginClick = typeof opts.onLoginClick === "function" ? opts.onLoginClick : null;
+    this._onPasteToken = typeof opts.onPasteToken === "function" ? opts.onPasteToken : null;
+    this._onLogoutClick = typeof opts.onLogoutClick === "function" ? opts.onLogoutClick : null;
+    this._onOpenUpgrade = typeof opts.onOpenUpgrade === "function" ? opts.onOpenUpgrade : null;
+    this._onCloseUpgrade = typeof opts.onCloseUpgrade === "function" ? opts.onCloseUpgrade : null;
+    this._onCheckPayment = typeof opts.onCheckPayment === "function" ? opts.onCheckPayment : null;
     this._enableShortcuts = opts.enableShortcuts !== false;
 
     const initialSettings =
@@ -6684,6 +7506,9 @@
     this._settings = Object.assign({}, NS.DEFAULT_SETTINGS || {}, initialSettings);
 
     this._panelOpen = false;
+    this._pasteDrawerOpen = false;
+    this._vipCelebrationUntil = 0;
+    this._lastQrUrl = "";
     this._searchQuery = "";
     this._lastViewState = {};
     this._dragState = null;
@@ -6777,10 +7602,14 @@
     this._pillEl.appendChild(midCol);
     this._pillEl.appendChild(actions);
 
-    // 2. Quick Settings Panel
+    // 2. Quota & Account Strip + Manual Paste Fallback + VietQR 20k Panel + Quick Settings Panel
+    this._quotaWrapEl = this._buildQuotaSection(doc);
+    this._payPanelEl = this._buildPayPanel(doc);
     this._panelEl = this._buildSettingsPanel(doc);
 
     this._cardEl.appendChild(this._pillEl);
+    this._cardEl.appendChild(this._quotaWrapEl);
+    this._cardEl.appendChild(this._payPanelEl);
     this._cardEl.appendChild(this._panelEl);
 
     // 3. Collapsed 44x44 Circular Bubble
@@ -6905,7 +7734,19 @@
     dispSec.appendChild(opRow);
     dispSec.appendChild(this._opacitySliderEl);
 
-    // Section 5: PC Keyboard Shortcut Hint
+    // Section 5: Account & Subscription Card (v2.6)
+    this._acctBoxEl = createEl(doc, "div", "dc-acct-box dc-hidden");
+    const acctMeta = createEl(doc, "div", "dc-acct-meta");
+    this._acctNameEl = createEl(doc, "div", "dc-acct-name", "Chưa đăng nhập");
+    this._acctSubEl = createEl(doc, "div", "dc-acct-sub", "Free 5 ván/ngày");
+    acctMeta.appendChild(this._acctNameEl);
+    acctMeta.appendChild(this._acctSubEl);
+    this._btnLogout = createEl(doc, "button", "dc-ghost-btn", "Đăng xuất");
+    this._btnLogout.type = "button";
+    this._acctBoxEl.appendChild(acctMeta);
+    this._acctBoxEl.appendChild(this._btnLogout);
+
+    // Section 6: PC Keyboard Shortcut Hint
     const shortcutsEl = createEl(
       doc,
       "div",
@@ -6917,9 +7758,134 @@
     panel.appendChild(modeSec);
     panel.appendChild(openSec);
     panel.appendChild(dispSec);
+    panel.appendChild(this._acctBoxEl);
     panel.appendChild(shortcutsEl);
 
     return panel;
+  };
+
+  FloatingHud.prototype._buildQuotaSection = function _buildQuotaSection(doc) {
+    const wrap = createEl(doc, "div", "dc-hidden");
+
+    // Main quota bar
+    this._quotaBarEl = createEl(doc, "div", "dc-quota-bar");
+    this._quotaLeftEl = createEl(doc, "div", "dc-quota-left", "\uD83C\uDF81 Free 5 ván/ngày");
+
+    const rightBtns = createEl(doc, "div", "dc-actions");
+    this._btnPrimaryQuota = createEl(doc, "button", "dc-cta-btn", "\uD83D\uDD11 Đăng nhập Google");
+    this._btnPrimaryQuota.type = "button";
+    this._btnSecondaryQuota = createEl(doc, "button", "dc-ghost-btn", "Dán mã");
+    this._btnSecondaryQuota.type = "button";
+    rightBtns.appendChild(this._btnPrimaryQuota);
+    rightBtns.appendChild(this._btnSecondaryQuota);
+
+    this._quotaBarEl.appendChild(this._quotaLeftEl);
+    this._quotaBarEl.appendChild(rightBtns);
+
+    // iOS Safari manual token paste drawer
+    this._pasteRowEl = createEl(doc, "div", "dc-paste-row dc-hidden");
+    this._pasteInpEl = createEl(doc, "input", "dc-paste-inp");
+    this._pasteInpEl.type = "text";
+    this._pasteInpEl.placeholder = "Dán mã đăng nhập 64 ký tự...";
+    this._pasteInpEl.autocomplete = "off";
+    this._pasteInpEl.spellcheck = false;
+    this._btnApplyPaste = createEl(doc, "button", "dc-cta-btn", "Xác nhận");
+    this._btnApplyPaste.type = "button";
+    this._pasteRowEl.appendChild(this._pasteInpEl);
+    this._pasteRowEl.appendChild(this._btnApplyPaste);
+
+    // Error strip
+    this._errStripEl = createEl(doc, "div", "dc-err-strip dc-hidden");
+    this._errTextEl = createEl(doc, "span", null, "");
+    this._btnRetryQuota = createEl(doc, "button", "dc-ghost-btn", "Thử lại");
+    this._btnRetryQuota.type = "button";
+    this._errStripEl.appendChild(this._errTextEl);
+    this._errStripEl.appendChild(this._btnRetryQuota);
+
+    wrap.appendChild(this._quotaBarEl);
+    wrap.appendChild(this._pasteRowEl);
+    wrap.appendChild(this._errStripEl);
+    return wrap;
+  };
+
+  FloatingHud.prototype._buildPayPanel = function _buildPayPanel(doc) {
+    const pay = createEl(doc, "div", "dc-pay-panel dc-hidden");
+
+    const hdr = createEl(doc, "div", "dc-pay-hdr");
+    const hdrText = createEl(doc, "div");
+    this._payTitleEl = createEl(doc, "div", "dc-pay-title", "\uD83D\uDC51 Mở khóa VIP — 20.000đ / 30 ngày");
+    this._paySubEl = createEl(
+      doc,
+      "div",
+      "dc-pay-sub",
+      "Quét mã VietQR bằng bất kỳ App Ngân hàng / MoMo — tự động kích hoạt sau 3–5 giây!"
+    );
+    hdrText.appendChild(this._payTitleEl);
+    hdrText.appendChild(this._paySubEl);
+
+    this._btnClosePay = createEl(doc, "button", "dc-btn", "\u2715");
+    this._btnClosePay.type = "button";
+    this._btnClosePay.title = "Đóng bảng nâng cấp";
+    hdr.appendChild(hdrText);
+    hdr.appendChild(this._btnClosePay);
+
+    const qrWrap = createEl(doc, "div", "dc-qr-wrap");
+    this._qrImgEl = createEl(doc, "img", "dc-qr-img");
+    this._qrImgEl.alt = "Mã thanh toán VietQR 20.000đ";
+    this._qrFallbackEl = createEl(
+      doc,
+      "div",
+      "dc-warn dc-hidden",
+      "Hệ thống VietQR đang được chủ app cập nhật số tài khoản nhận tự động. Vui lòng thử lại sau ít phút!"
+    );
+
+    const txGrid = createEl(doc, "div", "dc-tx-grid");
+    const rowAmount = createEl(doc, "div", "dc-tx-line");
+    rowAmount.appendChild(createEl(doc, "span", null, "Số tiền:"));
+    this._payAmountEl = createEl(doc, "span", "dc-val-highlight", "20.000đ / 30 ngày");
+    rowAmount.appendChild(this._payAmountEl);
+
+    const rowBank = createEl(doc, "div", "dc-tx-line");
+    rowBank.appendChild(createEl(doc, "span", null, "Tài khoản:"));
+    this._payBankEl = createEl(doc, "span", null, "---");
+    rowBank.appendChild(this._payBankEl);
+
+    const rowCode = createEl(doc, "div", "dc-tx-line");
+    rowCode.appendChild(createEl(doc, "span", null, "Nội dung CK:"));
+    const codeRight = createEl(doc, "div", "dc-actions");
+    this._payCodeEl = createEl(doc, "span", "dc-tx-code", "DUCK------");
+    this._btnCopyPayCode = createEl(doc, "button", "dc-ghost-btn", "Sao chép");
+    this._btnCopyPayCode.type = "button";
+    codeRight.appendChild(this._payCodeEl);
+    codeRight.appendChild(this._btnCopyPayCode);
+    rowCode.appendChild(codeRight);
+
+    txGrid.appendChild(rowAmount);
+    txGrid.appendChild(rowBank);
+    txGrid.appendChild(rowCode);
+
+    qrWrap.appendChild(this._qrImgEl);
+    qrWrap.appendChild(this._qrFallbackEl);
+    qrWrap.appendChild(txGrid);
+
+    const pollRow = createEl(doc, "div", "dc-poll-row");
+    pollRow.appendChild(createEl(doc, "span", "dc-dot-live"));
+    this._pollLabelEl = createEl(doc, "span", null, "Đang chờ nhận tiền tự động (không cần tải lại trang)...");
+    pollRow.appendChild(this._pollLabelEl);
+
+    const actions = createEl(doc, "div", "dc-pay-actions");
+    this._btnCheckPayNow = createEl(doc, "button", "dc-cta-btn gold", "\u21BB Đã chuyển khoản? Kiểm tra ngay");
+    this._btnCheckPayNow.type = "button";
+    this._btnDismissPay = createEl(doc, "button", "dc-ghost-btn", "Để sau");
+    this._btnDismissPay.type = "button";
+    actions.appendChild(this._btnCheckPayNow);
+    actions.appendChild(this._btnDismissPay);
+
+    pay.appendChild(hdr);
+    pay.appendChild(qrWrap);
+    pay.appendChild(pollRow);
+    pay.appendChild(actions);
+    return pay;
   };
 
   FloatingHud.prototype._populateOpeningSelects = function _populateOpeningSelects() {
@@ -7107,6 +8073,92 @@
       const op = clamp(Number(self._opacitySliderEl.value) || 88, 25, 100);
       self._opacityLabelEl.textContent = op + "%";
       self._commitSettingsPatch({ arrowOpacity: op });
+    });
+
+    // Auth, Quota & VietQR Events (v2.6)
+    this._btnPrimaryQuota.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const aq = (self._lastViewState && self._lastViewState.authQuota) || null;
+      if (!aq || !aq.authenticated) {
+        if (self._onLoginClick) self._onLoginClick();
+      } else {
+        if (self._onOpenUpgrade) self._onOpenUpgrade();
+      }
+    });
+
+    this._btnSecondaryQuota.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const aq = (self._lastViewState && self._lastViewState.authQuota) || null;
+      if (!aq || !aq.authenticated) {
+        self._pasteDrawerOpen = !self._pasteDrawerOpen;
+        self._pasteRowEl.classList.toggle("dc-hidden", !self._pasteDrawerOpen);
+        if (self._pasteDrawerOpen) self._pasteInpEl.focus();
+      } else if (self._onCheckPayment) {
+        self._onCheckPayment();
+      }
+    });
+
+    this._btnApplyPaste.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const val = (self._pasteInpEl.value || "").trim();
+      if (val && self._onPasteToken) {
+        self._onPasteToken(val);
+        self._pasteInpEl.value = "";
+        self._pasteDrawerOpen = false;
+        self._pasteRowEl.classList.add("dc-hidden");
+      }
+    });
+
+    ["keydown", "keyup", "keypress"].forEach(function (evtName) {
+      self._pasteInpEl.addEventListener(evtName, function (ev) {
+        if (evtName === "keydown" && ev.key === "Enter") {
+          ev.preventDefault();
+          self._btnApplyPaste.click();
+        } else if (evtName === "keydown" && ev.key === "Escape") {
+          self._pasteDrawerOpen = false;
+          self._pasteRowEl.classList.add("dc-hidden");
+        }
+        ev.stopPropagation();
+      });
+    });
+
+    this._btnRetryQuota.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (self._onCheckPayment) self._onCheckPayment();
+    });
+
+    this._btnLogout.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (self._onLogoutClick) self._onLogoutClick();
+    });
+
+    this._btnClosePay.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (self._onCloseUpgrade) self._onCloseUpgrade();
+    });
+
+    this._btnDismissPay.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (self._onCloseUpgrade) self._onCloseUpgrade();
+    });
+
+    this._btnCheckPayNow.addEventListener("click", function (e) {
+      e.stopPropagation();
+      self._pollLabelEl.textContent = "Đang kiểm tra giao dịch mới nhất...";
+      if (self._onCheckPayment) self._onCheckPayment();
+    });
+
+    this._btnCopyPayCode.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const codeText = self._payCodeEl.textContent || "";
+      if (codeText && root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
+        root.navigator.clipboard.writeText(codeText).then(function () {
+          self._btnCopyPayCode.textContent = "\u2713 Đã chép";
+          setTimeout(function () {
+            self._btnCopyPayCode.textContent = "Sao chép";
+          }, 1800);
+        });
+      }
     });
 
     // Window resize / orientationchange re-clamping
@@ -7386,6 +8438,8 @@
   FloatingHud.prototype._refreshHudText = function _refreshHudText() {
     const st = this._lastViewState || {};
     const gs = st.gameState || {};
+    const aq = st.authQuota || null;
+    const gateCode = aq && aq.gateCode ? aq.gateCode : "ALLOWED";
     const suggestions = Array.isArray(st.suggestions) ? st.suggestions : [];
     const top1 = suggestions[0] || st.premove || null;
 
@@ -7408,8 +8462,14 @@
     this._evalBadgeEl.textContent = evalFormatted.text;
     this._evalBadgeEl.setAttribute("data-tone", evalFormatted.tone);
 
-    // Primary move line
-    if (top1 && top1.move) {
+    // Primary move line (respects Auth & Daily 5-Game Quota gates)
+    if (gateCode === "AUTH_REQUIRED") {
+      this._mainMoveEl.textContent = "\uD83D\uDD11 Đăng nhập để mở gợi ý (Free 5 ván/ngày)";
+      this._mainMoveEl.removeAttribute("data-cat");
+    } else if (gateCode === "DAILY_LIMIT_REACHED") {
+      this._mainMoveEl.textContent = "\uD83D\uDD12 Đã dùng hết 5/5 ván miễn phí hôm nay";
+      this._mainMoveEl.setAttribute("data-cat", "PREMOVE");
+    } else if (top1 && top1.move) {
       this._mainMoveEl.textContent = formatPrimaryMoveLine(top1);
       this._mainMoveEl.setAttribute("data-cat", String(top1.category || "BEST").toUpperCase());
     } else if (st.isAnalyzing) {
@@ -7425,40 +8485,177 @@
 
     // Secondary line (reason / alternative PV lines / status)
     const subParts = [];
-    if (isViewingHistory) {
-      subParts.push("Đang xem lại nước cũ");
-    }
-    if (!this._settings.showArrows) {
-      subParts.push("Đang ẩn mũi tên");
-    }
-    if (top1 && top1.reason) {
-      subParts.push(top1.reason);
-    }
-    if (suggestions.length > 1) {
-      const alts = [];
-      for (let i = 1; i < Math.min(3, suggestions.length); i++) {
-        const alt = suggestions[i];
-        if (!alt || !alt.move) continue;
-        const altSan = alt.san || alt.move;
-        const altEval = alt.evaluation ? " (" + formatEvalBadge(alt.evaluation).text + ")" : "";
-        alts.push((i + 1) + ". " + altSan + altEval);
+    if (this._vipCelebrationUntil > Date.now()) {
+      subParts.push("\uD83C\uDF89 Đã kích hoạt VIP thành công! Chơi không giới hạn");
+    } else if (gateCode === "AUTH_REQUIRED") {
+      subParts.push("Đăng nhập Google hoặc DuckChess \u00B7 VIP chỉ 20.000đ/tháng");
+    } else if (gateCode === "DAILY_LIMIT_REACHED") {
+      subParts.push("Hồi lại 5 ván lúc 00:00 \u00B7 Hoặc mở khóa VIP 20k/tháng ngay bên dưới");
+    } else {
+      if (isViewingHistory) {
+        subParts.push("Đang xem lại nước cũ");
       }
-      if (alts.length > 0) subParts.push(alts.join(" \u00B7 "));
-    }
-
-    if (subParts.length === 0) {
-      if (!isMyTurn && this._settings.sideMode === "my_turn") {
-        subParts.push("Lượt đối thủ \u00B7 Đang theo dõi");
-      } else if (st.statusText) {
-        subParts.push(st.statusText);
-      } else {
-        subParts.push("ELO " + (this._settings.elo >= 3200 ? "Tối đa" : this._settings.elo) + " \u00B7 Tự động đồng bộ");
+      if (!this._settings.showArrows) {
+        subParts.push("Đang ẩn mũi tên");
+      }
+      if (top1 && top1.reason) {
+        subParts.push(top1.reason);
+      }
+      if (suggestions.length > 1) {
+        const alts = [];
+        for (let i = 1; i < Math.min(3, suggestions.length); i++) {
+          const alt = suggestions[i];
+          if (!alt || !alt.move) continue;
+          const altSan = alt.san || alt.move;
+          const altEval = alt.evaluation ? " (" + formatEvalBadge(alt.evaluation).text + ")" : "";
+          alts.push((i + 1) + ". " + altSan + altEval);
+        }
+        if (alts.length > 0) subParts.push(alts.join(" \u00B7 "));
+      }
+      if (subParts.length === 0) {
+        if (!isMyTurn && this._settings.sideMode === "my_turn") {
+          subParts.push("Lượt đối thủ \u00B7 Đang theo dõi");
+        } else if (st.statusText) {
+          subParts.push(st.statusText);
+        } else {
+          subParts.push("ELO " + (this._settings.elo >= 3200 ? "Tối đa" : this._settings.elo) + " \u00B7 Tự động đồng bộ");
+        }
       }
     }
     this._subLineEl.textContent = subParts.join(" \u00B7 ");
 
     // Collapsed bubble mini badge
-    this._bubbleBadgeEl.textContent = formatBubbleShortMove(top1, this._settings.showArrows);
+    if (gateCode === "AUTH_REQUIRED") {
+      this._bubbleBadgeEl.textContent = "Login";
+    } else if (gateCode === "DAILY_LIMIT_REACHED") {
+      this._bubbleBadgeEl.textContent = "0/5";
+    } else {
+      this._bubbleBadgeEl.textContent = formatBubbleShortMove(top1, this._settings.showArrows);
+    }
+
+    this._refreshAuthQuotaUi(aq, gateCode);
+  };
+
+  FloatingHud.prototype.celebrateVipUnlock = function celebrateVipUnlock() {
+    this._vipCelebrationUntil = Date.now() + 12000;
+    this._refreshHudText();
+  };
+
+  FloatingHud.prototype._refreshAuthQuotaUi = function _refreshAuthQuotaUi(aq, gateCode) {
+    if (!aq) {
+      this._quotaWrapEl.classList.add("dc-hidden");
+      this._payPanelEl.classList.add("dc-hidden");
+      this._acctBoxEl.classList.add("dc-hidden");
+      return;
+    }
+
+    this._quotaWrapEl.classList.remove("dc-hidden");
+
+    // Error strip
+    if (aq.errorText) {
+      this._errTextEl.textContent = aq.errorText;
+      this._errStripEl.classList.remove("dc-hidden");
+    } else {
+      this._errStripEl.classList.add("dc-hidden");
+    }
+
+    if (!aq.authenticated) {
+      this._quotaLeftEl.textContent = aq.loading ? "\u23F3 Đang xác thực..." : "\uD83C\uDF81 Free 5 ván/ngày";
+      this._quotaLeftEl.removeAttribute("data-vip");
+      this._quotaLeftEl.removeAttribute("data-low");
+      this._quotaLeftEl.removeAttribute("data-empty");
+      this._btnPrimaryQuota.textContent = "\uD83D\uDD11 Đăng nhập Google";
+      this._btnPrimaryQuota.classList.remove("gold");
+      this._btnSecondaryQuota.textContent = "Dán mã";
+      this._btnSecondaryQuota.classList.remove("dc-hidden");
+      this._payPanelEl.classList.add("dc-hidden");
+      this._acctBoxEl.classList.add("dc-hidden");
+      return;
+    }
+
+    // Authenticated user
+    this._pasteDrawerOpen = false;
+    this._pasteRowEl.classList.add("dc-hidden");
+    this._acctBoxEl.classList.remove("dc-hidden");
+
+    const u = aq.user || {};
+    const nameStr = u.displayName || u.username || "Kỳ thủ";
+    const codeStr = u.publicCode ? " \u00B7 " + u.publicCode : "";
+    this._acctNameEl.textContent = nameStr + codeStr;
+    this._acctSubEl.textContent = aq.isVip
+      ? "\uD83D\uDC51 Gói VIP đang hoạt động (còn " + aq.vipDaysLeft + " ngày)"
+      : "Đã dùng " + aq.gamesUsedToday + "/" + aq.dailyLimit + " ván miễn phí hôm nay";
+
+    if (aq.isVip) {
+      this._quotaLeftEl.textContent = "\uD83D\uDC51 VIP Không giới hạn \u00B7 còn " + aq.vipDaysLeft + " ngày";
+      this._quotaLeftEl.setAttribute("data-vip", "true");
+      this._quotaLeftEl.removeAttribute("data-low");
+      this._quotaLeftEl.removeAttribute("data-empty");
+      this._btnPrimaryQuota.textContent = "+ Gia hạn 20k";
+      this._btnPrimaryQuota.classList.add("gold");
+      this._btnSecondaryQuota.classList.add("dc-hidden");
+    } else {
+      const left = Math.max(0, Number(aq.gamesLeftToday || 0));
+      const limit = Number(aq.dailyLimit || 5);
+      this._quotaLeftEl.textContent =
+        left > 0
+          ? "\uD83C\uDF81 Free hôm nay: còn " + left + "/" + limit + " ván"
+          : "\uD83D\uDD12 Hết 5/5 ván Free hôm nay (hồi 00:00)";
+      this._quotaLeftEl.removeAttribute("data-vip");
+      if (left === 0) {
+        this._quotaLeftEl.setAttribute("data-empty", "true");
+        this._quotaLeftEl.removeAttribute("data-low");
+      } else if (left === 1) {
+        this._quotaLeftEl.setAttribute("data-low", "true");
+        this._quotaLeftEl.removeAttribute("data-empty");
+      } else {
+        this._quotaLeftEl.removeAttribute("data-low");
+        this._quotaLeftEl.removeAttribute("data-empty");
+      }
+      this._btnPrimaryQuota.textContent = "\uD83D\uDC51 VIP 20k/tháng";
+      this._btnPrimaryQuota.classList.add("gold");
+      this._btnSecondaryQuota.classList.add("dc-hidden");
+    }
+
+    // VietQR Upgrade Panel
+    const showPay = Boolean(aq.upgradeModalOpen);
+    if (!showPay) {
+      this._payPanelEl.classList.add("dc-hidden");
+      return;
+    }
+
+    this._payPanelEl.classList.remove("dc-hidden");
+    const pay = aq.payment || {};
+    const priceNum = Number(pay.amountVnd || 20000);
+    const formattedPrice = priceNum.toLocaleString("vi-VN") + "đ / " + (pay.durationDays || 30) + " ngày";
+
+    if (gateCode === "DAILY_LIMIT_REACHED" && !aq.isVip) {
+      this._payTitleEl.textContent = "\uD83D\uDD12 Đã hết 5/5 ván miễn phí hôm nay";
+      this._paySubEl.textContent =
+        "Hồi lại 5 ván lúc 00:00 giờ VN — hoặc quét VietQR 20.000đ chơi không giới hạn suốt 30 ngày!";
+    } else {
+      this._payTitleEl.textContent = "\uD83D\uDC51 Gói VIP Không Giới Hạn — " + formattedPrice;
+      this._paySubEl.textContent =
+        "Quét mã VietQR bằng App Ngân hàng / MoMo — tự động kích hoạt sau 3–5 giây!";
+    }
+
+    this._payAmountEl.textContent = formattedPrice;
+    this._payCodeEl.textContent = pay.transferContent || "DUCK------";
+    const bankParts = [pay.bankId, pay.accountNo, pay.accountName].filter(Boolean);
+    this._payBankEl.textContent = bankParts.length > 0 ? bankParts.join(" \u00B7 ") : "VietQR tự động";
+
+    if (pay.configured && pay.qrImageUrl) {
+      this._qrImgEl.classList.remove("dc-hidden");
+      this._qrFallbackEl.classList.add("dc-hidden");
+      if (this._lastQrUrl !== pay.qrImageUrl) {
+        this._lastQrUrl = pay.qrImageUrl;
+        this._qrImgEl.src = pay.qrImageUrl;
+      }
+    } else {
+      this._qrImgEl.classList.add("dc-hidden");
+      this._qrFallbackEl.classList.remove("dc-hidden");
+    }
+    this._pollLabelEl.textContent = "Đang chờ nhận tiền tự động (mở khóa ngay trên bàn cờ)...";
   };
 
   FloatingHud.prototype.mount = function mount() {
@@ -7590,9 +8787,23 @@
       this.settings = NS.loadSettings();
       this.synchronizer = new NS.GameStateSynchronizer();
       this.engine = new NS.EngineService();
+      this.authQuota = NS.AuthQuotaService
+        ? new NS.AuthQuotaService({
+            onChange: (snap) => this._handleAuthQuotaChange(snap),
+            onVipUnlocked: () => {
+              if (this.hud && typeof this.hud.celebrateVipUnlock === "function") {
+                this.hud.celebrateVipUnlock();
+              }
+              this._activeGateCode = NS.AccessGateCode ? NS.AccessGateCode.ALLOWED : "ALLOWED";
+              this.forceSync();
+            }
+          })
+        : null;
 
       this.hud = null;
       this.overlay = null;
+      this._activeGateCode = "ALLOWED";
+      this._lastSnapshot = null;
 
       this._activeBoardEl = null;
       this._boardResizeObserver = null;
@@ -7613,11 +8824,33 @@
       this.hud = new NS.FloatingHud({
         settings: this.settings,
         onSettingsChange: (nextSettings, patch) => this._handleSettingsChange(nextSettings, patch),
-        onSync: () => this.forceSync()
+        onSync: () => this.forceSync(),
+        onLoginClick: () => {
+          if (this.authQuota) this.authQuota.openLoginPopup();
+        },
+        onPasteToken: (tok) => {
+          if (this.authQuota) this.authQuota.applyManualToken(tok);
+        },
+        onLogoutClick: () => {
+          if (this.authQuota) this.authQuota.logout();
+        },
+        onOpenUpgrade: () => {
+          if (this.authQuota) this.authQuota.setUpgradeModalOpen(true);
+        },
+        onCloseUpgrade: () => {
+          if (this.authQuota) this.authQuota.setUpgradeModalOpen(false);
+        },
+        onCheckPayment: () => {
+          if (this.authQuota) this.authQuota.refreshQuotaStatus(false);
+        }
       });
       this.hud.mount();
 
       this.overlay = new NS.OverlayRenderer(this.hud.getOverlayRoot());
+
+      if (this.authQuota) {
+        this.authQuota.init();
+      }
 
       // Warm up Stockfish WASM worker immediately in background; as soon as WASM is ready,
       // automatically upgrade any initial 25ms tactical preview to full Stockfish WASM depth!
@@ -7720,11 +8953,13 @@
         runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (!msg || typeof msg !== "object") return false;
           if (msg.type === "DUCKCHESS_PING") {
+            const aqSnap = this.authQuota ? this.authQuota.getSnapshot(this._activeGateCode) : null;
             sendResponse({
               ok: true,
               site: this.site,
               elo: this.settings.elo,
-              engineTier: this.engine.getActiveTier()
+              engineTier: this.engine.getActiveTier(),
+              authQuota: aqSnap
             });
             return true;
           }
@@ -7756,6 +8991,34 @@
       if (needReanalyze) {
         this._lastAnalyzedKey = "";
         this._scanNow(true);
+      } else {
+        this._renderCurrentState();
+      }
+    }
+
+    _handleAuthQuotaChange(snap) {
+      const prevGate = this._activeGateCode;
+      if (!snap.authenticated) {
+        this._activeGateCode = "AUTH_REQUIRED";
+      } else if (snap.isVip) {
+        this._activeGateCode = "ALLOWED";
+      }
+      if (prevGate !== "ALLOWED" && snap.authenticated && (snap.isVip || snap.gamesLeftToday > 0)) {
+        this._activeGateCode = "ALLOWED";
+        this.forceSync();
+        return;
+      }
+      if (!this._lastSyncedState) {
+        this.hud.update({
+          suggestions: [],
+          premove: null,
+          evaluation: null,
+          orientation: "white",
+          isMyTurn: true,
+          isAnalyzing: false,
+          statusText: "Hãy mở bàn cờ để tự động phân tích…",
+          authQuota: snap
+        });
       } else {
         this._renderCurrentState();
       }
@@ -7795,11 +9058,13 @@
           orientation: this._lastSyncedState ? this._lastSyncedState.orientation : "white",
           isMyTurn: true,
           isAnalyzing: false,
-          statusText: "Hãy mở bàn cờ để tự động phân tích…"
+          statusText: "Hãy mở bàn cờ để tự động phân tích…",
+          authQuota: this.authQuota ? this.authQuota.getSnapshot(this._activeGateCode) : null
         });
         return;
       }
 
+      this._lastSnapshot = snapshot;
       this._bindBoardResizeObserver(snapshot.boardEl);
 
       // While user is dragging a piece, temporarily hide arrows so the board stays crystal clear
@@ -7826,7 +9091,8 @@
         this.settings.sideMode,
         openingKey,
         this.settings.multiPv,
-        this.settings.showPremove ? "1" : "0"
+        this.settings.showPremove ? "1" : "0",
+        this.authQuota && this.authQuota._token ? "auth1" : "auth0"
       ].join("|");
 
       if (!force && stateKey === this._lastAnalyzedKey) {
@@ -7844,6 +9110,30 @@
       if (!pos) return;
 
       const boardRect = boardEl ? boardEl.getBoundingClientRect() : null;
+
+      // Gate check: require Google / DuckChess login & enforce 5 free games/day (or 20k/month VIP)
+      if (this.authQuota) {
+        const access = await this.authQuota.checkAndConsumeForPosition(
+          this.site,
+          synced,
+          this._lastSnapshot
+        );
+        if (seq !== this._analysisSeq) return;
+        this._activeGateCode = access.code || "ALLOWED";
+        if (!access.allowed) {
+          this._isAnalyzing = false;
+          this._lastAnalysis = null;
+          this._lastPremove = null;
+          this.overlay.clear();
+          if (this._activeGateCode === "DAILY_LIMIT_REACHED" && this.settings.collapsed) {
+            this.hud.setCollapsed(false);
+          }
+          this._renderCurrentState();
+          return;
+        }
+      } else {
+        this._activeGateCode = "ALLOWED";
+      }
 
       // Check immediate game-over states (checkmate / stalemate)
       if (pos.isGameOver()) {
@@ -7872,7 +9162,8 @@
           isMyTurn: synced.isMyTurn,
           isAnalyzing: false,
           statusText: msg,
-          boardRect: boardRect
+          boardRect: boardRect,
+          authQuota: this.authQuota ? this.authQuota.getSnapshot(this._activeGateCode) : null
         });
         return;
       }
@@ -7916,7 +9207,8 @@
         isMyTurn: synced.isMyTurn,
         isAnalyzing: true,
         statusText: "Đang tính nước tối ưu…",
-        boardRect: boardRect
+        boardRect: boardRect,
+        authQuota: this.authQuota ? this.authQuota.getSnapshot(this._activeGateCode) : null
       });
 
       try {
@@ -7943,45 +9235,60 @@
       const boardEl = this._activeBoardEl;
       if (!synced) return;
 
+      const aqSnap = this.authQuota ? this.authQuota.getSnapshot(this._activeGateCode) : null;
+      const isGateBlocked = aqSnap && !aqSnap.authenticated
+        ? true
+        : this._activeGateCode !== "ALLOWED";
+
       const suggestions =
-        this._lastAnalysis && Array.isArray(this._lastAnalysis.suggestions)
+        !isGateBlocked && this._lastAnalysis && Array.isArray(this._lastAnalysis.suggestions)
           ? this._lastAnalysis.suggestions
           : [];
+      const activePremove = isGateBlocked ? null : this._lastPremove;
       const evaluation =
-        (this._lastAnalysis && this._lastAnalysis.evaluation) ||
-        (suggestions[0] && suggestions[0].evaluation) ||
-        null;
+        isGateBlocked
+          ? null
+          : (this._lastAnalysis && this._lastAnalysis.evaluation) ||
+            (suggestions[0] && suggestions[0].evaluation) ||
+            null;
       const boardRect = boardEl && boardEl.isConnected ? boardEl.getBoundingClientRect() : null;
 
-      this.overlay.render({
-        boardEl: boardEl,
-        orientation: synced.orientation,
-        suggestions: suggestions,
-        premove: this._lastPremove,
-        evaluation: evaluation,
-        settings: this.settings
-      });
+      if (isGateBlocked) {
+        this.overlay.clear();
+      } else {
+        this.overlay.render({
+          boardEl: boardEl,
+          orientation: synced.orientation,
+          suggestions: suggestions,
+          premove: activePremove,
+          evaluation: evaluation,
+          settings: this.settings
+        });
+      }
 
       let statusText = "";
-      if (!synced.isMyTurn && this.settings.sideMode === NS.SideMode.MY_TURN && !synced.isViewingHistory) {
-        statusText = this._lastPremove
-          ? (this._lastPremove.reason || "Gợi ý Premove an toàn")
-          : "Lượt đối thủ · Đang theo dõi";
-      } else if (this._lastAnalysis && this._lastAnalysis.depth > 0) {
-        const tierLabel = String(this._lastAnalysis.tier || "").indexOf("wasm") !== -1 ? "Stockfish WASM" : "Tactical";
-        statusText = `${tierLabel} · Độ sâu d${this._lastAnalysis.depth}`;
+      if (!isGateBlocked) {
+        if (!synced.isMyTurn && this.settings.sideMode === NS.SideMode.MY_TURN && !synced.isViewingHistory) {
+          statusText = activePremove
+            ? (activePremove.reason || "Gợi ý Premove an toàn")
+            : "Lượt đối thủ · Đang theo dõi";
+        } else if (this._lastAnalysis && this._lastAnalysis.depth > 0) {
+          const tierLabel = String(this._lastAnalysis.tier || "").indexOf("wasm") !== -1 ? "Stockfish WASM" : "Tactical";
+          statusText = `${tierLabel} · Độ sâu d${this._lastAnalysis.depth}`;
+        }
       }
 
       this.hud.update({
-        suggestions: suggestions.length > 0 ? suggestions : (this._lastPremove ? [this._lastPremove] : []),
-        premove: this._lastPremove,
+        suggestions: suggestions.length > 0 ? suggestions : (activePremove ? [activePremove] : []),
+        premove: activePremove,
         evaluation: evaluation,
         gameState: synced,
         orientation: synced.orientation,
         isMyTurn: synced.isMyTurn,
-        isAnalyzing: this._isAnalyzing,
+        isAnalyzing: isGateBlocked ? false : this._isAnalyzing,
         statusText: statusText,
-        boardRect: boardRect
+        boardRect: boardRect,
+        authQuota: aqSnap
       });
     }
   }
