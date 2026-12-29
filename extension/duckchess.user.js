@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.7.0
+// @version      2.7.1
 // @description  Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
@@ -43,7 +43,7 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.7.0";
+  NS.VERSION = "2.7.1";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
   // Locked immutable production API origin (never overridden from untrusted page globals)
@@ -5251,10 +5251,11 @@
       const hasKnownMoveHistory = movesUci.length >= 4 || sanMoves.length >= 4;
       const openingAnchor = this._deriveCanonicalOpeningAnchor(movesUci, sanMoves, synced.boardFen);
 
-      // Never rotate active game hash mid-game (`ply >= 8`, e.g. during premove animations);
-      // only rotate on early-opening anchor changes (`ply < 8`) when a rapid rematch begins on the same SPA route.
+      // Preserve activeGameHash during premove animations (`snapshot.hasActivePremove === true`) or identical opening anchor;
+      // rotate immediately on new opening anchor when no premove is active, even if board first syncs at ply >= 8.
+      const hasActivePremove = Boolean(snapshot && snapshot.hasActivePremove);
       if (vault.activeGameHash && vault.activeGamePrefix === expectedPrefix) {
-        if (!hasKnownMoveHistory || vault.activeOpeningAnchor === openingAnchor || ply >= 8) {
+        if (!hasKnownMoveHistory || vault.activeOpeningAnchor === openingAnchor || hasActivePremove) {
           return { ply: ply, gameHash: vault.activeGameHash };
         }
         this._rotateRematchSequence();

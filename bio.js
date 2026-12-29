@@ -116,36 +116,4 @@
     });
     attemptAutoplayWithSound();
   }
-
-  const toast = document.getElementById("toast");
-  let toastTimer = null;
-  function showToast(msg) {
-    if (!toast) return;
-    toast.textContent = msg;
-    toast.classList.add("is-visible");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      toast.classList.remove("is-visible");
-    }, 2800);
-  }
-
-  document.querySelectorAll(".card-more-btn").forEach(function (btn) {
-    btn.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      const url = btn.getAttribute("data-copy");
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard
-          .writeText(url)
-          .then(function () {
-            showToast("Đã sao chép link! Dán vào Chrome/Safari nếu TikTok chặn tải file.");
-          })
-          .catch(function () {
-            window.prompt("Sao chép liên kết:", url);
-          });
-      } else {
-        window.prompt("Sao chép liên kết:", url);
-      }
-    });
-  });
 })();
