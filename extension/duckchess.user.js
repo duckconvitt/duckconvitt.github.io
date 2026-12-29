@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.6.3
+// @version      2.6.4
 // @description  Gợi ý nước đi Stockfish WASM trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
@@ -1695,7 +1695,12 @@
           }
         }
 
-        if (replayOk && pos.boardFen() === targetBoardFen && pos.isValid()) {
+        const premoveTrustSan =
+          Boolean(snapshot.hasActivePremove) &&
+          !snapshot.isViewingHistory &&
+          replayUci.length > 0;
+
+        if (replayOk && (pos.boardFen() === targetBoardFen || premoveTrustSan) && pos.isValid()) {
           const lastUci = replayUci.length > 0 ? replayUci[replayUci.length - 1] : null;
           if (!snapshot.isViewingHistory) {
             this.currentPos = pos;
@@ -5033,6 +5038,36 @@
       vault.activeOpeningAnchor = "";
     }
 
+    _deriveCanonicalOpeningAnchor(movesUci, sanMoves, boardFen) {
+      if (Array.isArray(movesUci) && movesUci.length >= 4) {
+        return movesUci.slice(0, 4).join("");
+      }
+      if (
+        Array.isArray(sanMoves) &&
+        sanMoves.length >= 4 &&
+        NS.ChessPosition &&
+        typeof NS.ChessPosition.start === "function"
+      ) {
+        try {
+          let pos = NS.ChessPosition.start();
+          const uci4 = [];
+          for (let i = 0; i < sanMoves.length && uci4.length < 4; i++) {
+            const raw = String(sanMoves[i] || "").replace(/^\d+\.+/, "").trim();
+            if (!raw || raw === "..." || raw === "*") continue;
+            const mv = pos.parseSanMove(raw);
+            if (!mv) break;
+            uci4.push(mv.uci());
+            pos = pos.applyMoveUnchecked(mv);
+          }
+          if (uci4.length === 4) {
+            return uci4.join("");
+          }
+        } catch (_) {}
+        return fnv1aHex(sanMoves.slice(0, 4).join("|"));
+      }
+      return fnv1aHex(boardFen);
+    }
+
     _computeGameIdentity(site, synced, snapshot) {
       const vault = getVault(this);
       const movesUci = Array.isArray(synced.movesUci) ? synced.movesUci : [];
@@ -5076,24 +5111,14 @@
       }
 
       const hasKnownMoveHistory = movesUci.length >= 4 || sanMoves.length >= 4;
-      const openingAnchor =
-        movesUci.length >= 4
-          ? movesUci.slice(0, 4).join("")
-          : sanMoves.length >= 4
-          ? fnv1aHex(sanMoves.slice(0, 4).join("|"))
-          : fnv1aHex(synced.boardFen);
+      const openingAnchor = this._deriveCanonicalOpeningAnchor(movesUci, sanMoves, synced.boardFen);
 
-      // Reuse active game hash in isolated private memory ONLY if prefix Matches AND (when move list exists) openingAnchor Matches!
-      if (
-        vault.activeGameHash &&
-        vault.activeGamePrefix === expectedPrefix &&
-        (!hasKnownMoveHistory || vault.activeOpeningAnchor === openingAnchor)
-      ) {
-        return { ply: ply, gameHash: vault.activeGameHash };
-      }
-
-      // If move history opening anchor changed on the same SPA route (new game started quickly), rotate sequence!
-      if (vault.activeGameHash && vault.activeGamePrefix === expectedPrefix && hasKnownMoveHistory && vault.activeOpeningAnchor !== openingAnchor) {
+      // Never rotate active game hash mid-game (`ply >= 8`, e.g. during premove animations);
+      // only rotate on early-opening anchor changes (`ply < 8`) when a rapid rematch begins on the same SPA route.
+      if (vault.activeGameHash && vault.activeGamePrefix === expectedPrefix) {
+        if (!hasKnownMoveHistory || vault.activeOpeningAnchor === openingAnchor || ply >= 8) {
+          return { ply: ply, gameHash: vault.activeGameHash };
+        }
         this._rotateRematchSequence();
       }
 
@@ -5471,11 +5496,15 @@
   function filterHighlightSquares(items, squares64, orientation) {
     const nonRedSquares = [];
     const redSquares = [];
+    let sawExplicitPremove = false;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (!item || item.sq < 0 || item.sq > 63) continue;
-      if (item.isExplicitPremove) continue;
+      if (item.isExplicitPremove) {
+        sawExplicitPremove = true;
+        continue;
+      }
 
       const isRed = isRedPremoveColor(item.color);
       if (isRed) {
@@ -5486,6 +5515,7 @@
     }
 
     let chosen = nonRedSquares;
+    let hasActivePremove = sawExplicitPremove || (nonRedSquares.length > 0 && redSquares.length > 0);
 
     if (nonRedSquares.length === 0 && redSquares.length > 0) {
       let keepRed = false;
@@ -5504,16 +5534,19 @@
           keepRed = true;
         }
       }
+      if (!keepRed) {
+        hasActivePremove = true;
+      }
       chosen = keepRed ? redSquares : [];
     }
 
     if (chosen.length === 2 && chosen[0] !== chosen[1]) {
-      return { highlightPair: [chosen[0], chosen[1]], singleHighlight: null };
+      return { highlightPair: [chosen[0], chosen[1]], singleHighlight: null, hasActivePremove };
     }
     if (chosen.length === 1) {
-      return { highlightPair: null, singleHighlight: chosen[0] };
+      return { highlightPair: null, singleHighlight: chosen[0], hasActivePremove };
     }
-    return { highlightPair: null, singleHighlight: null };
+    return { highlightPair: null, singleHighlight: null, hasActivePremove };
   }
 
   /**
@@ -5968,7 +6001,7 @@
       });
     }
 
-    const { highlightPair, singleHighlight } = filterHighlightSquares(
+    const { highlightPair, singleHighlight, hasActivePremove } = filterHighlightSquares(
       rawHighlights,
       squares64,
       orientation
@@ -5988,6 +6021,7 @@
       pieceCount: fenInfo.pieceCount,
       highlightPair,
       singleHighlight,
+      hasActivePremove: Boolean(hasActivePremove),
       sanMoves,
       isDragging,
       isViewingHistory,
