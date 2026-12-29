@@ -65,8 +65,9 @@
       letter-spacing: 0.2px;
     }
 
-    /* Platform Tabs with Vector Logos */
+    /* Platform Tabs with Gliding Pill Indicator & Vector Logos */
     .tabs {
+      position: relative;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
@@ -74,8 +75,33 @@
       padding: 6px;
       border-radius: 14px;
       border: 1px solid rgba(163, 214, 92, 0.32);
+      isolation: isolate;
+    }
+    .tab-glider {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 6px;
+      width: calc((100% - 12px - 16px) / 3);
+      border-radius: 10px;
+      background: #d9ff48;
+      box-shadow: 0 3px 14px rgba(217, 255, 72, 0.28);
+      z-index: 0;
+      pointer-events: none;
+      transform: translate3d(0, 0, 0);
+    }
+    .tabs.is-ready .tab-glider {
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tabs[data-active-idx="1"] .tab-glider {
+      transform: translate3d(calc(100% + 8px), 0, 0);
+    }
+    .tabs[data-active-idx="2"] .tab-glider {
+      transform: translate3d(calc(200% + 16px), 0, 0);
     }
     .tab-btn {
+      position: relative;
+      z-index: 1;
       border: none;
       background: transparent;
       color: #b7c4b1;
@@ -89,30 +115,89 @@
       align-items: center;
       justify-content: center;
       gap: 7px;
-      transition: all 0.16s ease;
+      transition: color 0.22s ease, transform 0.14s ease;
+    }
+    .tab-btn:hover:not(.active) {
+      color: #eef5eb;
+    }
+    .tab-btn:active {
+      transform: scale(0.97);
     }
     .tab-btn svg {
       width: 17px;
       height: 17px;
       flex-shrink: 0;
       fill: currentColor;
+      transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     .tab-btn.active {
-      background: #d9ff48;
       color: #10180d;
-      box-shadow: 0 3px 12px rgba(217, 255, 72, 0.26);
+    }
+    .tab-btn.active svg {
+      transform: scale(1.08);
+    }
+
+    /* Smooth Morphing Card Container + Directional Tab Panels */
+    .panels-stage {
+      background: rgba(17, 28, 21, 0.94);
+      border: 1.5px solid rgba(163, 214, 92, 0.38);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .panel {
       display: none;
-      background: rgba(17, 28, 21, 0.94);
-      border: 1.5px solid rgba(163, 214, 92, 0.38);
-      border-radius: 16px;
       padding: 22px;
       flex-direction: column;
       gap: 22px;
     }
-    .panel.active { display: flex; }
+    .panel.active {
+      display: flex;
+    }
+    .panel.anim-right {
+      animation: panelSlideFromRight 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .panel.anim-left {
+      animation: panelSlideFromLeft 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .panel.anim-right .step:nth-child(1),
+    .panel.anim-left .step:nth-child(1) {
+      animation: stepPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.03s both;
+    }
+    .panel.anim-right .step:nth-child(2),
+    .panel.anim-left .step:nth-child(2) {
+      animation: stepPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.07s both;
+    }
+    .panel.anim-right .step:nth-child(3),
+    .panel.anim-left .step:nth-child(3) {
+      animation: stepPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.11s both;
+    }
+
+    @keyframes panelSlideFromRight {
+      from { opacity: 0; transform: translate3d(18px, 0, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes panelSlideFromLeft {
+      from { opacity: 0; transform: translate3d(-18px, 0, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes stepPopIn {
+      from { opacity: 0; transform: translate3d(0, 8px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .tabs.is-ready .tab-glider,
+      .panels-stage,
+      .panel.anim-right,
+      .panel.anim-left,
+      .panel.anim-right .step,
+      .panel.anim-left .step {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
 
     /* High-contrast TikTok In-App Browser Warning */
     .tiktok-alert {
@@ -138,6 +223,26 @@
     }
     .tiktok-alert-body b {
       color: #fde047;
+    }
+
+    .steps-heading {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #eef5eb;
+      letter-spacing: 0.2px;
+      margin-bottom: -10px;
+    }
+    .steps-heading::before {
+      content: "";
+      width: 4px;
+      height: 16px;
+      border-radius: 99px;
+      background: #d9ff48;
+      box-shadow: 0 0 8px rgba(217, 255, 72, 0.45);
+      flex-shrink: 0;
     }
 
     .step-list {
@@ -255,20 +360,21 @@
       <h1>duckchess extension</h1>
     </header>
 
-    <div class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="ios" type="button">
+    <div class="tabs" id="platform-tabs" role="tablist" data-active-idx="0">
+      <span class="tab-glider" aria-hidden="true"></span>
+      <button class="tab-btn active" data-tab="ios" role="tab" aria-selected="true" aria-controls="panel-ios" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/>
         </svg>
         <span>IOS</span>
       </button>
-      <button class="tab-btn" data-tab="pc" type="button">
+      <button class="tab-btn" data-tab="pc" role="tab" aria-selected="false" aria-controls="panel-pc" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 3H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h6v2H7v2h10v-2h-3v-2h6c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 12H4V5h16v10z"/>
         </svg>
         <span>PC / MAC</span>
       </button>
-      <button class="tab-btn" data-tab="android" type="button">
+      <button class="tab-btn" data-tab="android" role="tab" aria-selected="false" aria-controls="panel-android" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-1.38-.63-2.92-.98-4.47-.98s-3.09.35-4.47.98L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/>
         </svg>
@@ -276,14 +382,17 @@
       </button>
     </div>
 
+    <div class="panels-stage" id="panels-stage">
     <!-- iOS Panel -->
-    <section id="panel-ios" class="panel active">
+    <section id="panel-ios" class="panel active" role="tabpanel">
       <div class="tiktok-alert">
         <div class="tiktok-alert-title">⚠️ BẮT BUỘC NẾU ĐANG MỞ TRONG TIKTOK</div>
         <div class="tiktok-alert-body">
           Bấm nút <b>⋯</b> góc trên bên phải → chọn <b>Mở trong trình duyệt (Safari)</b> rồi mới bấm cài đặt bên dưới!
         </div>
       </div>
+
+      <div class="steps-heading">Các bước cài đặt</div>
 
       <div class="step-list compact">
         <div class="step">
@@ -310,7 +419,9 @@
     </section>
 
     <!-- PC / Mac Panel -->
-    <section id="panel-pc" class="panel">
+    <section id="panel-pc" class="panel" role="tabpanel">
+      <div class="steps-heading">Các bước cài đặt</div>
+
       <div class="step-list">
         <div class="step">
           <span class="step-num">1</span>
@@ -337,13 +448,15 @@
     </section>
 
     <!-- Android Panel -->
-    <section id="panel-android" class="panel">
+    <section id="panel-android" class="panel" role="tabpanel">
       <div class="tiktok-alert">
         <div class="tiktok-alert-title">⚠️ ĐANG MỞ TRONG TIKTOK?</div>
         <div class="tiktok-alert-body">
           Bấm nút <b>⋯</b> góc trên bên phải → chọn <b>Mở trong trình duyệt</b> trước khi cài đặt!
         </div>
       </div>
+
+      <div class="steps-heading">Các bước cài đặt</div>
 
       <div class="step-list">
         <div class="step">
@@ -366,6 +479,7 @@
         </div>
       </div>
     </section>
+    </div>
 
     <div class="foot-links">
       <a href="privacy.html">Privacy Policy</a>
