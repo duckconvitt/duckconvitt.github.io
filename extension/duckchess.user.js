@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.7.1
+// @version      2.7.2
 // @description  Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
@@ -43,7 +43,7 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.7.1";
+  NS.VERSION = "2.7.2";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
   // Locked immutable production API origin (never overridden from untrusted page globals)
@@ -4492,6 +4492,7 @@
         authPopupWin: null,
         serverVerifiedSession: false,
         leasedGames: new Map(), // gameHash -> { leasedAtMs, lastSeenMs, maxPly, syncedMidGame }
+        leasedPreviews: new Map(), // previewGameHash -> leasedAtMs (prevents spamming /consume on ELO slider drags at ply < 4)
         rejectedHashes: new Set(),
         rematchSeq: 1,
         lastPathKey: "",
@@ -4721,6 +4722,7 @@
         const vault = getVault(this);
         this._leasedDateVn = todayVn;
         vault.leasedGames.clear();
+        vault.leasedPreviews.clear();
         vault.rejectedHashes.clear();
         vault.activeGameHash = "";
         vault.activeGamePrefix = "";
@@ -5078,6 +5080,7 @@
       vault.token = null;
       vault.serverVerifiedSession = false;
       vault.leasedGames.clear();
+      vault.leasedPreviews.clear();
       vault.rejectedHashes.clear();
       vault.activeGameHash = "";
       vault.activeGamePrefix = "";
@@ -5337,6 +5340,14 @@
         return { allowed: false, code: NS.AccessGateCode.DAILY_LIMIT_REACHED };
       }
 
+      if (ply < minPly && vault.leasedPreviews.has(gameHash)) {
+        const previewAt = vault.leasedPreviews.get(gameHash) || 0;
+        if (Date.now() - previewAt <= 15 * 60 * 1000) {
+          return { allowed: true, code: NS.AccessGateCode.ALLOWED };
+        }
+        vault.leasedPreviews.delete(gameHash);
+      }
+
       const reqKey = `${gameHash}:${ply < minPly ? "pre" : "use"}`;
       if (this._inflightConsumeKey === reqKey && this._inflightConsumePromise) {
         return this._inflightConsumePromise;
@@ -5388,14 +5399,16 @@
       this._applyQuotaObject(res.data, true);
 
       if (res.data.allowed) {
+        const now = Date.now();
         if (ply >= minPly && !res.data.previewOnly) {
-          const now = Date.now();
           vault.leasedGames.set(gameHash, {
             leasedAtMs: now,
             lastSeenMs: now,
             maxPly: ply,
             syncedMidGame: ply >= 10
           });
+        } else if (ply < minPly && res.data.previewOnly) {
+          vault.leasedPreviews.set(gameHash, now);
         }
         await this._persistAuth();
         this._emitChange();
