@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.7.2
+// @version      2.7.3
 // @description  Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
@@ -43,7 +43,7 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.7.2";
+  NS.VERSION = "2.7.3";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
   // Locked immutable production API origin (never overridden from untrusted page globals)
@@ -86,9 +86,17 @@
     BOTH_TURNS: "both"      // Vẽ mũi tên cho cả 2 lượt (chế độ phân tích / học cờ)
   });
 
+  /** @enum {string} */
+  NS.SpeedMode = Object.freeze({
+    FAST: "fast",           // ⚡ Nhanh — Phù hợp với Siêu chớp (Bullet)
+    NORMAL: "normal",       // ⚖ Bình thường — Tính toán kỹ hơn, phù hợp với Cờ chớp (Blitz)
+    SLOW: "slow"            // 🧠 Chậm — Tính toán sâu, phù hợp với Cờ tiêu chuẩn
+  });
+
   NS.DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     elo: 2600,                    // 800..3200 (3200 = Stockfish Max Strength)
+    speedMode: "normal",          // "fast" | "normal" | "slow"
     sideMode: "my_turn",          // "my_turn" | "both"
     whiteOpeningKey: "",          // "" or key from OpeningBook.WHITE_OPENINGS
     blackOpeningKey: "",          // "" or key from OpeningBook.BLACK_OPENINGS
@@ -127,9 +135,14 @@
 
   NS.sanitizeSettings = function sanitizeSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
+    const speedMode =
+      src.speedMode === "fast" || src.speedMode === "slow" || src.speedMode === "normal"
+        ? src.speedMode
+        : "normal";
     return {
       enabled: src.enabled !== undefined ? Boolean(src.enabled) : true,
       elo: clampInt(src.elo, 800, 3200, 2600),
+      speedMode: speedMode,
       sideMode: src.sideMode === "both" ? "both" : "my_turn",
       whiteOpeningKey: sanitizeOpeningKey(src.whiteOpeningKey),
       blackOpeningKey: sanitizeOpeningKey(src.blackOpeningKey),
@@ -3655,19 +3668,44 @@
       return Math.max(0, Math.min(19, Math.round(((clamped - 800) / (2500 - 800)) * 19)));
     }
 
-    static eloToMovetimeMs(elo) {
+    static eloToMovetimeMs(elo, speedMode) {
       const clamped = Math.max(800, Math.min(3200, Number(elo) || 2600));
+      const mode = speedMode === "fast" || speedMode === "slow" ? speedMode : "normal";
+      const mobile = isMobileViewport();
       let ms;
-      if (clamped < 2500) {
-        const ratio = (clamped - 800) / (2500 - 800);
-        ms = Math.round(180 + ratio * (680 - 180));
+
+      if (mode === "fast") {
+        // ⚡ Nhanh — Siêu chớp (Bullet 1+0 / 2+1): instant response (~120..270ms)
+        if (clamped < 2500) {
+          const ratio = (clamped - 800) / (2500 - 800);
+          ms = Math.round(115 + ratio * (210 - 115));
+        } else {
+          const highRatio = (clamped - 2500) / (3200 - 2500);
+          ms = Math.round(220 + highRatio * (270 - 220));
+        }
+        if (mobile && ms > 230) ms = 230;
+      } else if (mode === "slow") {
+        // 🧠 Chậm — Cờ tiêu chuẩn / Đấu Bot cao: deep NNUE calculation (~320..1550ms)
+        if (clamped < 2500) {
+          const ratio = (clamped - 800) / (2500 - 800);
+          ms = Math.round(320 + ratio * (850 - 320));
+        } else {
+          const highRatio = (clamped - 2500) / (3200 - 2500);
+          ms = Math.round(950 + highRatio * (1550 - 950));
+        }
+        if (mobile && ms > 950) ms = 950;
       } else {
-        const highRatio = (clamped - 2500) / (3200 - 2500);
-        ms = Math.round(740 + highRatio * (1550 - 740));
+        // ⚖ Bình thường (Default) — Cờ chớp (Blitz 3+0 / 5+0): snappy & strong (~160..620ms)
+        if (clamped < 2500) {
+          const ratio = (clamped - 800) / (2500 - 800);
+          ms = Math.round(160 + ratio * (410 - 160));
+        } else {
+          const highRatio = (clamped - 2500) / (3200 - 2500);
+          ms = Math.round(440 + highRatio * (620 - 440));
+        }
+        if (mobile && ms > 480) ms = 480;
       }
-      if (isMobileViewport() && ms > 650) {
-        ms = 650;
-      }
+
       return ms;
     }
 
@@ -4151,10 +4189,12 @@
 
       const opts = options || {};
       const elo = Math.max(800, Math.min(3200, Number(opts.elo) || 2600));
+      const speedMode =
+        opts.speedMode === "fast" || opts.speedMode === "slow" ? opts.speedMode : "normal";
       const multiPv = Math.max(1, Math.min(MAX_MULTIPV, Number(opts.multiPv ?? opts.multipv) || 3));
       const movetimeMs = opts.movetimeMs
         ? Math.max(80, Math.min(4000, Number(opts.movetimeMs)))
-        : EngineService.eloToMovetimeMs(elo);
+        : EngineService.eloToMovetimeMs(elo, speedMode);
 
       let openingKey = typeof opts.openingKey === "string" ? opts.openingKey : "";
       if (!openingKey) {
@@ -4184,7 +4224,7 @@
 
       const fen = pos.toFen();
       const positionSpec = this._resolveUciPositionSpec(pos, opts.movesUci);
-      const cacheKey = `${fen}|${positionSpec.historyKey}|${elo}|${multiPv}`;
+      const cacheKey = `${fen}|${positionSpec.historyKey}|${elo}|${speedMode}|${multiPv}`;
       const cached = this._getCache(cacheKey);
       if (cached) {
         return this._decorateWithOpeningBook(pos, cached, openingKey, multiPv);
@@ -4212,6 +4252,7 @@
         positionSpec.command,
         legalCount,
         elo,
+        speedMode,
         multiPv,
         movetimeMs,
         cacheKey
@@ -4263,7 +4304,7 @@
       };
     }
 
-    _enqueueUciSearch(pos, positionCmd, legalCount, elo, multiPv, movetimeMs, cacheKey) {
+    _enqueueUciSearch(pos, positionCmd, legalCount, elo, speedMode, multiPv, movetimeMs, cacheKey) {
       return new Promise((resolve) => {
         const job = {
           id: ++this._reqCounter,
@@ -4271,6 +4312,7 @@
           positionCmd: positionCmd,
           legalCount: legalCount,
           elo: elo,
+          speedMode: speedMode || "normal",
           multiPv: multiPv,
           movetimeMs: movetimeMs,
           cacheKey: cacheKey,
@@ -4359,8 +4401,10 @@
         this._configuredSkill = targetSkill;
       }
 
-      // At 3100..3200 ("Tối đa"), focus search on 2 PVs instead of 3 (+50% nodes per move while preserving PV1-PV2 gap for Brilliant !!)
-      const desiredMultiPv = job.elo >= 3100 && job.multiPv > 2 ? 2 : job.multiPv;
+      // At 3100..3200 ("Tối đa") or in Fast (Bullet) mode at >=2500, focus search on 2 PVs instead of 3
+      // (+50% nodes per move while preserving PV1-PV2 gap for Brilliant !!)
+      const focusTwoPv = job.elo >= 3100 || (job.speedMode === "fast" && job.elo >= 2500);
+      const desiredMultiPv = focusTwoPv && job.multiPv > 2 ? 2 : job.multiPv;
       const searchPv =
         job.legalCount >= 2
           ? Math.max(2, Math.min(desiredMultiPv, job.legalCount))
@@ -5413,12 +5457,6 @@
         await this._persistAuth();
         this._emitChange();
         return { allowed: true, code: NS.AccessGateCode.ALLOWED };
-      }
-
-      if (res.data.code === "PREVIEW_LIMIT_REACHED") {
-        this._errorText = res.data.error || "Đã vượt giới hạn xem trước khai cuộc trong ngày.";
-        this._emitChange();
-        return { allowed: false, code: NS.AccessGateCode.CHECKING };
       }
 
       if (ply >= minPly) {
@@ -7675,6 +7713,34 @@
     K: "Vua "
   };
 
+  const SPEED_ORDER = ["fast", "normal", "slow"];
+  const SPEED_MODE_META = {
+    fast: {
+      key: "fast",
+      label: "\u26A1 Nhanh",
+      pillLabel: "\u26A1 Nhanh",
+      shortDesc: "Phù hợp với Siêu chớp",
+      tooltip: "Phù hợp với cờ Siêu chớp (phản hồi tức thì)",
+      pillTooltip: "Nhanh — Phù hợp với cờ Siêu chớp (bấm để đổi tốc độ)"
+    },
+    normal: {
+      key: "normal",
+      label: "\u2696 Bình thường",
+      pillLabel: "\u2696 Thường",
+      shortDesc: "Tính toán kỹ hơn \u00B7 Cờ chớp",
+      tooltip: "Tính toán kỹ hơn, phù hợp với Cờ chớp",
+      pillTooltip: "Bình thường — Tính toán kỹ hơn, phù hợp với Cờ chớp (bấm để đổi tốc độ)"
+    },
+    slow: {
+      key: "slow",
+      label: "\uD83E\uDDE0 Chậm",
+      pillLabel: "\uD83E\uDDE0 Chậm",
+      shortDesc: "Tính toán sâu \u00B7 Cờ tiêu chuẩn",
+      tooltip: "Tính toán sâu, phù hợp với Cờ tiêu chuẩn",
+      pillTooltip: "Chậm — Tính toán sâu, phù hợp với Cờ tiêu chuẩn (bấm để đổi tốc độ)"
+    }
+  };
+
   const HUD_CSS = [
     ":host{all:initial;position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:2147483644;}",
     "*,*::before,*::after{box-sizing:border-box;}",
@@ -7699,7 +7765,13 @@
     ".dc-move-main[data-cat='BEST']{color:#D9FF48;}",
     ".dc-move-main[data-cat='PREMOVE']{color:#FCA5A5;}",
     ".dc-side-tag{flex-shrink:0;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.08);color:#C9D7C0;border:1px solid rgba(255,255,255,0.12);}",
-    ".dc-row2{font-size:10.5px;font-weight:500;color:#9EB093;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;}",
+    ".dc-row2-wrap{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;}",
+    ".dc-speed-pill{appearance:none;-webkit-appearance:none;flex-shrink:0;padding:1px 5.5px;margin:0;border-radius:4px;font-family:inherit;font-size:9.8px;font-weight:800;line-height:1.25;cursor:pointer;border:1px solid rgba(150,198,62,0.38);background:rgba(150,198,62,0.14);color:#D9FF48;transition:background 120ms ease,border-color 120ms ease,transform 90ms ease;}",
+    ".dc-speed-pill:hover{background:rgba(150,198,62,0.28);border-color:rgba(217,255,72,0.75);}",
+    ".dc-speed-pill:active{transform:scale(0.94);}",
+    ".dc-speed-pill[data-speed='fast']{color:#67E8F9;border-color:rgba(103,232,249,0.45);background:rgba(6,182,212,0.16);}",
+    ".dc-speed-pill[data-speed='slow']{color:#FDE047;border-color:rgba(250,204,21,0.48);background:rgba(234,179,8,0.16);}",
+    ".dc-row2{flex:1;min-width:0;font-size:10.5px;font-weight:500;color:#9EB093;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;}",
     /* Right Action Buttons — never shrink or clip */
     ".dc-actions{flex-shrink:0;display:flex;align-items:center;gap:3px;}",
     ".dc-btn{appearance:none;-webkit-appearance:none;width:27px;height:27px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(150,198,62,0.28);background:rgba(32,44,33,0.88);color:#E5EFE0;font-size:13.5px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease,transform 100ms ease;}",
@@ -7723,8 +7795,12 @@
     ".dc-range{width:100%;height:22px;margin:0;accent-color:#A3E635;cursor:pointer;}",
     /* Segmented Switch */
     ".dc-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:9px;background:rgba(27,37,28,0.95);border:1px solid rgba(150,198,62,0.24);}",
-    ".dc-seg-btn{appearance:none;-webkit-appearance:none;border:none;border-radius:6px;padding:5px 6px;font-size:11px;font-weight:700;color:#A8BA9E;background:transparent;cursor:pointer;transition:all 130ms ease;}",
+    ".dc-seg-3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:9px;background:rgba(27,37,28,0.95);border:1px solid rgba(150,198,62,0.28);}",
+    ".dc-seg-btn{appearance:none;-webkit-appearance:none;border:1px solid transparent;border-radius:6px;padding:5px 4px;font-size:11px;font-weight:700;color:#A8BA9E;background:transparent;cursor:pointer;white-space:nowrap;transition:all 130ms ease;}",
+    ".dc-seg-btn:hover{color:#ECF4E6;background:rgba(255,255,255,0.05);}",
     ".dc-seg-btn[data-selected='true']{background:rgba(150,198,62,0.26);color:#D9FF48;box-shadow:0 1px 4px rgba(0,0,0,0.3);border:1px solid rgba(217,255,72,0.45);}",
+    ".dc-float-tip{position:fixed;z-index:2147483647;pointer-events:none;max-width:260px;padding:5.5px 9px;border-radius:8px;background:rgba(12,20,14,0.97);border:1px solid rgba(217,255,72,0.68);box-shadow:0 8px 22px rgba(0,0,0,0.58);color:#F3F9ED;font-size:11px;font-weight:600;line-height:1.35;text-align:center;opacity:0;transform:translateY(3px);transition:opacity 110ms ease,transform 110ms ease;}",
+    ".dc-float-tip[data-show='true']{opacity:1;transform:translateY(0);}",
     /* Opening Selector + Quick Search */
     ".dc-search{width:100%;padding:6px 9px;border-radius:8px;border:1px solid rgba(150,198,62,0.36);background:rgba(24,33,25,0.95);color:#F1F7EC;font-size:12px;outline:none;user-select:text;-webkit-user-select:text;}",
     ".dc-search::placeholder{color:#7C8F73;}",
@@ -8147,9 +8223,15 @@
     row1.appendChild(this._mainMoveEl);
     row1.appendChild(this._sideTagEl);
 
+    const row2Wrap = createEl(doc, "div", "dc-row2-wrap");
+    this._quickSpeedBtn = createEl(doc, "button", "dc-speed-pill", "\u2696 Thường");
+    this._quickSpeedBtn.type = "button";
+    this._quickSpeedBtn.setAttribute("data-action", "cycle-speed");
     this._subLineEl = createEl(doc, "div", "dc-row2", "Tự động nhận diện bàn cờ Chess.com & Lichess");
+    row2Wrap.appendChild(this._quickSpeedBtn);
+    row2Wrap.appendChild(this._subLineEl);
     midCol.appendChild(row1);
-    midCol.appendChild(this._subLineEl);
+    midCol.appendChild(row2Wrap);
 
     // Right button cluster (never clips on 360px screens)
     const actions = createEl(doc, "div", "dc-actions");
@@ -8200,8 +8282,11 @@
     this._bubbleWrapEl.appendChild(this._bubbleCircleEl);
     this._bubbleWrapEl.appendChild(this._bubbleBadgeEl);
 
+    this._tooltipEl = createEl(doc, "div", "dc-float-tip dc-hidden", "");
+
     this.hudRoot.appendChild(this._cardEl);
     this.hudRoot.appendChild(this._bubbleWrapEl);
+    this.hudRoot.appendChild(this._tooltipEl);
 
     shadow.appendChild(styleEl);
     shadow.appendChild(this._safeProbeEl);
@@ -8211,6 +8296,35 @@
 
   FloatingHud.prototype._buildSettingsPanel = function _buildSettingsPanel(doc) {
     const panel = createEl(doc, "div", "dc-panel dc-hidden");
+
+    // Section 0: Thinking Speed Selector (Nhanh · Bình thường · Chậm) — placed at very top for 1-click access
+    const speedSec = createEl(doc, "div", "dc-sec");
+    const speedHdr = createEl(doc, "div", "dc-lbl-row");
+    speedHdr.appendChild(createEl(doc, "span", null, "Tốc độ đi cờ"));
+    this._speedHintEl = createEl(doc, "span", "dc-val-highlight", SPEED_MODE_META.normal.shortDesc);
+    speedHdr.appendChild(this._speedHintEl);
+
+    const speedSeg = createEl(doc, "div", "dc-seg-3");
+    this._speedFastBtn = createEl(doc, "button", "dc-seg-btn", SPEED_MODE_META.fast.label);
+    this._speedFastBtn.type = "button";
+    this._speedFastBtn.setAttribute("data-speedmode", "fast");
+    this._speedFastBtn.setAttribute("aria-label", SPEED_MODE_META.fast.tooltip);
+
+    this._speedNormalBtn = createEl(doc, "button", "dc-seg-btn", SPEED_MODE_META.normal.label);
+    this._speedNormalBtn.type = "button";
+    this._speedNormalBtn.setAttribute("data-speedmode", "normal");
+    this._speedNormalBtn.setAttribute("aria-label", SPEED_MODE_META.normal.tooltip);
+
+    this._speedSlowBtn = createEl(doc, "button", "dc-seg-btn", SPEED_MODE_META.slow.label);
+    this._speedSlowBtn.type = "button";
+    this._speedSlowBtn.setAttribute("data-speedmode", "slow");
+    this._speedSlowBtn.setAttribute("aria-label", SPEED_MODE_META.slow.tooltip);
+
+    speedSeg.appendChild(this._speedFastBtn);
+    speedSeg.appendChild(this._speedNormalBtn);
+    speedSeg.appendChild(this._speedSlowBtn);
+    speedSec.appendChild(speedHdr);
+    speedSec.appendChild(speedSeg);
 
     // Section 1: ELO Slider (800 -> 3200)
     const eloSec = createEl(doc, "div", "dc-sec");
@@ -8331,9 +8445,10 @@
       doc,
       "div",
       "dc-shortcuts",
-      "Alt+A: Ẩn mũi tên \u00B7 Alt+H: Thu gọn \u00B7 Alt+R: Đồng bộ"
+      "Alt+A: Mũi tên \u00B7 Alt+S: Tốc độ \u00B7 Alt+H: Thu gọn \u00B7 Alt+R: Đồng bộ"
     );
 
+    panel.appendChild(speedSec);
     panel.appendChild(eloSec);
     panel.appendChild(modeSec);
     panel.appendChild(openSec);
@@ -8557,8 +8672,83 @@
     }
   };
 
+  FloatingHud.prototype._showHoverTooltip = function _showHoverTooltip(anchorEl, text) {
+    if (!this._tooltipEl || !anchorEl || !text) return;
+    this._tooltipEl.textContent = text;
+    this._tooltipEl.classList.remove("dc-hidden");
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const tipRect = this._tooltipEl.getBoundingClientRect();
+    const vw = root.innerWidth || 1024;
+    const tipW = tipRect.width > 10 ? tipRect.width : 210;
+    const tipH = tipRect.height > 10 ? tipRect.height : 30;
+
+    let left = anchorRect.left + anchorRect.width / 2 - tipW / 2;
+    left = clamp(left, 8, Math.max(8, vw - tipW - 8));
+
+    // Place cleanly above button; flip below if button is too close to top of viewport
+    let top = anchorRect.top - tipH - 7;
+    if (top < 6) {
+      top = anchorRect.bottom + 7;
+    }
+
+    this._tooltipEl.style.left = left.toFixed(1) + "px";
+    this._tooltipEl.style.top = top.toFixed(1) + "px";
+    this._tooltipEl.setAttribute("data-show", "true");
+  };
+
+  FloatingHud.prototype._hideHoverTooltip = function _hideHoverTooltip() {
+    if (!this._tooltipEl) return;
+    this._tooltipEl.setAttribute("data-show", "false");
+    this._tooltipEl.classList.add("dc-hidden");
+  };
+
+  FloatingHud.prototype._cycleSpeedMode = function _cycleSpeedMode() {
+    const cur = this._settings.speedMode || "normal";
+    const idx = SPEED_ORDER.indexOf(cur);
+    const next = SPEED_ORDER[(idx + 1) % SPEED_ORDER.length];
+    this._commitSettingsPatch({ speedMode: next });
+  };
+
   FloatingHud.prototype._bindEvents = function _bindEvents() {
     const self = this;
+
+    // 1-Click Quick Speed Switcher on Main Pill + Instant Hover Tooltip
+    this._quickSpeedBtn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (self._suppressNextClick) return;
+      self._cycleSpeedMode();
+      const meta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
+      self._showHoverTooltip(self._quickSpeedBtn, meta.pillTooltip);
+    });
+    this._quickSpeedBtn.addEventListener("mouseenter", function () {
+      const meta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
+      self._showHoverTooltip(self._quickSpeedBtn, meta.pillTooltip);
+    });
+    this._quickSpeedBtn.addEventListener("mouseleave", function () {
+      self._hideHoverTooltip();
+    });
+
+    // 3-Speed Segmented Buttons in Settings Panel + Instant Hover Descriptions
+    [
+      [this._speedFastBtn, SPEED_MODE_META.fast],
+      [this._speedNormalBtn, SPEED_MODE_META.normal],
+      [this._speedSlowBtn, SPEED_MODE_META.slow]
+    ].forEach(function (pair) {
+      const btn = pair[0];
+      const meta = pair[1];
+      btn.addEventListener("click", function () {
+        self._commitSettingsPatch({ speedMode: meta.key });
+      });
+      btn.addEventListener("mouseenter", function () {
+        self._speedHintEl.textContent = meta.shortDesc;
+        self._showHoverTooltip(btn, meta.tooltip);
+      });
+      btn.addEventListener("mouseleave", function () {
+        const curMeta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
+        self._speedHintEl.textContent = curMeta.shortDesc;
+        self._hideHoverTooltip();
+      });
+    });
 
     // Action buttons on Pill
     this._btnArrows.addEventListener("click", function (e) {
@@ -8768,6 +8958,9 @@
         if (code === "keya" || key === "a") {
           e.preventDefault();
           self._commitSettingsPatch({ showArrows: !self._settings.showArrows });
+        } else if (code === "keys" || key === "s") {
+          e.preventDefault();
+          self._cycleSpeedMode();
         } else if (code === "keyh" || key === "h") {
           e.preventDefault();
           self.setCollapsed(!self._settings.collapsed);
@@ -8985,6 +9178,18 @@
 
     this._btnGear.setAttribute("data-active", this._panelOpen ? "true" : "false");
 
+    // Speed Mode (`fast` | `normal` | `slow`)
+    const spd =
+      s.speedMode === "fast" || s.speedMode === "slow" ? s.speedMode : "normal";
+    const spdMeta = SPEED_MODE_META[spd] || SPEED_MODE_META.normal;
+    this._speedFastBtn.setAttribute("data-selected", spd === "fast" ? "true" : "false");
+    this._speedNormalBtn.setAttribute("data-selected", spd === "normal" ? "true" : "false");
+    this._speedSlowBtn.setAttribute("data-selected", spd === "slow" ? "true" : "false");
+    this._speedHintEl.textContent = spdMeta.shortDesc;
+    this._quickSpeedBtn.textContent = spdMeta.pillLabel;
+    this._quickSpeedBtn.setAttribute("data-speed", spd);
+    this._quickSpeedBtn.setAttribute("aria-label", spdMeta.pillTooltip);
+
     // ELO
     const elo = clamp(Number(s.elo) || 2600, 800, 3200);
     this._eloSliderEl.value = String(elo);
@@ -9101,6 +9306,11 @@
           subParts.push("ELO " + (this._settings.elo >= 3200 ? "Tối đa" : this._settings.elo) + " \u00B7 Tự động đồng bộ");
         }
       }
+    }
+    if (gateCode === "AUTH_REQUIRED" || gateCode === "DAILY_LIMIT_REACHED") {
+      this._quickSpeedBtn.classList.add("dc-hidden");
+    } else {
+      this._quickSpeedBtn.classList.remove("dc-hidden");
     }
     this._subLineEl.textContent = subParts.join(" \u00B7 ");
 
@@ -9289,6 +9499,7 @@
 
   FloatingHud.prototype.setCollapsed = function setCollapsed(collapsed) {
     const next = Boolean(collapsed);
+    this._hideHoverTooltip();
     if (next && this._panelOpen) {
       this._panelOpen = false;
       this._panelEl.classList.add("dc-hidden");
@@ -9298,6 +9509,7 @@
 
   FloatingHud.prototype.toggleSettingsPanel = function toggleSettingsPanel(forceOpen) {
     this._panelOpen = forceOpen !== undefined ? Boolean(forceOpen) : !this._panelOpen;
+    this._hideHoverTooltip();
     if (this._panelOpen) {
       this._populateOpeningSelects();
       this._panelEl.classList.remove("dc-hidden");
@@ -9580,8 +9792,10 @@
       const prev = this.settings;
       this.settings = NS.saveSettings(nextSettings);
 
+      const speedChanged = prev.speedMode !== this.settings.speedMode;
       const needReanalyze =
         prev.elo !== this.settings.elo ||
+        speedChanged ||
         prev.sideMode !== this.settings.sideMode ||
         prev.whiteOpeningKey !== this.settings.whiteOpeningKey ||
         prev.blackOpeningKey !== this.settings.blackOpeningKey ||
@@ -9589,6 +9803,9 @@
         prev.showPremove !== this.settings.showPremove;
 
       if (needReanalyze) {
+        if (speedChanged) {
+          this.engine.stop();
+        }
         this._lastAnalyzedKey = "";
         this._scanNow(true);
       } else {
@@ -9693,6 +9910,7 @@
         synced.fen,
         synced.orientation,
         this.settings.elo,
+        this.settings.speedMode || "normal",
         this.settings.sideMode,
         openingKey,
         this.settings.multiPv,
@@ -9790,6 +10008,7 @@
           try {
             const premove = await this.engine.findPremoveSuggestion(pos, {
               elo: this.settings.elo,
+              speedMode: this.settings.speedMode,
               whiteOpeningKey: this.settings.whiteOpeningKey,
               blackOpeningKey: this.settings.blackOpeningKey,
               movesUci: synced.movesUci
@@ -9820,6 +10039,7 @@
       try {
         const result = await this.engine.analyzePosition(pos, {
           elo: this.settings.elo,
+          speedMode: this.settings.speedMode,
           multiPv: this.settings.multiPv,
           whiteOpeningKey: this.settings.whiteOpeningKey,
           blackOpeningKey: this.settings.blackOpeningKey,
