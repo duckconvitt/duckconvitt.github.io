@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.7.3
+// @version      2.7.4
 // @description  Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
@@ -43,7 +43,7 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.7.3";
+  NS.VERSION = "2.7.4";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
   // Locked immutable production API origin (never overridden from untrusted page globals)
@@ -7717,24 +7717,27 @@
   const SPEED_MODE_META = {
     fast: {
       key: "fast",
-      label: "\u26A1 Nhanh",
-      pillLabel: "\u26A1 Nhanh",
+      icon: "bolt",
+      label: "Nhanh",
+      pillLabel: "Nhanh",
       shortDesc: "Phù hợp với Siêu chớp",
       tooltip: "Phù hợp với cờ Siêu chớp (phản hồi tức thì)",
       pillTooltip: "Nhanh — Phù hợp với cờ Siêu chớp (bấm để đổi tốc độ)"
     },
     normal: {
       key: "normal",
-      label: "\u2696 Bình thường",
-      pillLabel: "\u2696 Thường",
+      icon: "gauge",
+      label: "Bình thường",
+      pillLabel: "Thường",
       shortDesc: "Tính toán kỹ hơn \u00B7 Cờ chớp",
       tooltip: "Tính toán kỹ hơn, phù hợp với Cờ chớp",
       pillTooltip: "Bình thường — Tính toán kỹ hơn, phù hợp với Cờ chớp (bấm để đổi tốc độ)"
     },
     slow: {
       key: "slow",
-      label: "\uD83E\uDDE0 Chậm",
-      pillLabel: "\uD83E\uDDE0 Chậm",
+      icon: "layers",
+      label: "Chậm",
+      pillLabel: "Chậm",
       shortDesc: "Tính toán sâu \u00B7 Cờ tiêu chuẩn",
       tooltip: "Tính toán sâu, phù hợp với Cờ tiêu chuẩn",
       pillTooltip: "Chậm — Tính toán sâu, phù hợp với Cờ tiêu chuẩn (bấm để đổi tốc độ)"
@@ -7746,95 +7749,141 @@
     "*,*::before,*::after{box-sizing:border-box;}",
     ".dc-safe-probe{position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none;}",
     ".dc-overlay-root{position:fixed;inset:0;pointer-events:none;overflow:visible;z-index:2147483644;}",
-    ".dc-hud-wrap{position:fixed;z-index:2147483646;pointer-events:auto;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#ECF4E6;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;}",
+    ".dc-hud-wrap{--dc-bg-card:rgba(15,21,16,0.95);--dc-bg-panel:rgba(11,16,12,0.98);--dc-bg-foot:rgba(13,19,14,0.99);--dc-bg-ctrl:rgba(22,31,23,0.94);--dc-border-card:rgba(146,196,62,0.62);--dc-border-div:rgba(150,198,62,0.14);--dc-border-ctrl:rgba(148,192,82,0.26);--dc-hero:#D9FF48;--dc-moss:#A3E635;--dc-txt:#EEF5E9;--dc-txt-lbl:#B8C8AE;--dc-txt-val:#C1D3B3;--dc-txt-dim:#85997C;position:fixed;z-index:2147483646;pointer-events:auto;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:var(--dc-txt);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;}",
     ".dc-hidden{display:none!important;}",
+    /* Custom Slim Dark-Moss Scrollbar (5px, zero arrow buttons on WebKit/Blink, Firefox fallback via @supports) */
+    "@supports not selector(::-webkit-scrollbar){.dc-scroll{scrollbar-width:thin;scrollbar-color:rgba(136,162,124,0.42) rgba(10,15,11,0.45);}}",
+    ".dc-scroll::-webkit-scrollbar{width:5px;height:5px;}",
+    ".dc-scroll::-webkit-scrollbar-button{display:none!important;width:0!important;height:0!important;}",
+    ".dc-scroll::-webkit-scrollbar-track{background:rgba(10,15,11,0.48);border-radius:99px;margin:3px 0;}",
+    ".dc-scroll::-webkit-scrollbar-thumb{background:rgba(136,164,122,0.42);border-radius:99px;}",
+    ".dc-scroll::-webkit-scrollbar-thumb:hover{background:rgba(166,198,148,0.62);}",
+    ".dc-scroll::-webkit-scrollbar-corner{background:transparent;}",
+    /* Accessible Focus Ring & Reduced Motion */
+    ".dc-hud-wrap button:focus-visible,.dc-hud-wrap select:focus-visible,.dc-hud-wrap input:focus-visible{outline:2px solid rgba(201,245,66,0.82);outline-offset:1.5px;}",
+    "@media (prefers-reduced-motion:reduce){.dc-hud-wrap *,.dc-hud-wrap *::before,.dc-hud-wrap *::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;}}",
     /* Main Pill */
-    ".dc-card{width:min(368px,calc(100vw - 16px));background:rgba(17,24,18,0.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1.5px solid rgba(150,198,62,0.75);border-radius:14px;box-shadow:0 10px 28px rgba(0,0,0,0.52),0 0 0 1px rgba(217,255,72,0.08) inset;overflow:hidden;}",
+    ".dc-card{width:min(368px,calc(100vw - 16px));background:var(--dc-bg-card);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1.5px solid var(--dc-border-card);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,0.56),0 0 0 1px rgba(217,255,72,0.06) inset;overflow:hidden;}",
     ".dc-pill{display:flex;align-items:center;gap:7px;padding:6px 8px;cursor:grab;touch-action:none;}",
     ".dc-pill:active{cursor:grabbing;}",
-    ".dc-logo{width:28px;height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:8px;background:radial-gradient(circle at 35% 25%,rgba(217,255,72,0.22),rgba(22,36,24,0.9));border:1px solid rgba(250,204,21,0.45);}",
-    ".dc-logo svg{width:24px;height:24px;display:block;}",
-    ".dc-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow:hidden;}",
+    ".dc-logo{width:28px;height:28px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:8px;background:radial-gradient(circle at 35% 25%,rgba(217,255,72,0.2),rgba(20,32,22,0.92));border:1px solid rgba(250,204,21,0.42);}",
+    ".dc-logo svg{width:23px;height:23px;display:block;}",
+    ".dc-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2.5px;overflow:hidden;}",
     ".dc-row1{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;}",
-    ".dc-eval-pill{flex-shrink:0;font-size:11px;font-weight:800;line-height:1.2;padding:1.5px 5px;border-radius:5px;background:rgba(217,255,72,0.16);color:#D9FF48;border:1px solid rgba(217,255,72,0.38);letter-spacing:-0.2px;}",
+    ".dc-eval-pill{flex-shrink:0;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;padding:1.5px 5.5px;border-radius:5px;background:rgba(217,255,72,0.15);color:var(--dc-hero);border:1px solid rgba(217,255,72,0.36);letter-spacing:-0.2px;}",
     ".dc-eval-pill[data-tone='neg']{background:rgba(248,113,113,0.15);color:#FCA5A5;border-color:rgba(248,113,113,0.36);}",
     ".dc-eval-pill[data-tone='mate']{background:rgba(38,194,163,0.22);color:#5EEAD4;border-color:rgba(38,194,163,0.55);}",
-    ".dc-move-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:800;color:#F3F8EE;letter-spacing:-0.15px;}",
+    ".dc-move-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:800;color:#F4F9F0;letter-spacing:-0.15px;}",
     ".dc-move-main[data-cat='BOOK']{color:#FDE047;}",
     ".dc-move-main[data-cat='BRILLIANT']{color:#5EEAD4;}",
     ".dc-move-main[data-cat='BEST']{color:#D9FF48;}",
     ".dc-move-main[data-cat='PREMOVE']{color:#FCA5A5;}",
-    ".dc-side-tag{flex-shrink:0;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.08);color:#C9D7C0;border:1px solid rgba(255,255,255,0.12);}",
+    ".dc-side-tag{flex-shrink:0;display:inline-flex;align-items:center;gap:3.5px;font-size:10px;font-weight:700;padding:1.5px 5.5px;border-radius:5px;background:rgba(255,255,255,0.06);color:#D5E2CD;border:1px solid rgba(255,255,255,0.11);}",
+    ".dc-side-tag svg{width:11px;height:11px;flex-shrink:0;display:block;}",
     ".dc-row2-wrap{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;}",
-    ".dc-speed-pill{appearance:none;-webkit-appearance:none;flex-shrink:0;padding:1px 5.5px;margin:0;border-radius:4px;font-family:inherit;font-size:9.8px;font-weight:800;line-height:1.25;cursor:pointer;border:1px solid rgba(150,198,62,0.38);background:rgba(150,198,62,0.14);color:#D9FF48;transition:background 120ms ease,border-color 120ms ease,transform 90ms ease;}",
-    ".dc-speed-pill:hover{background:rgba(150,198,62,0.28);border-color:rgba(217,255,72,0.75);}",
-    ".dc-speed-pill:active{transform:scale(0.94);}",
-    ".dc-speed-pill[data-speed='fast']{color:#67E8F9;border-color:rgba(103,232,249,0.45);background:rgba(6,182,212,0.16);}",
-    ".dc-speed-pill[data-speed='slow']{color:#FDE047;border-color:rgba(250,204,21,0.48);background:rgba(234,179,8,0.16);}",
-    ".dc-row2{flex:1;min-width:0;font-size:10.5px;font-weight:500;color:#9EB093;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;}",
-    /* Right Action Buttons — never shrink or clip */
+    /* Unified Dark-Moss-Lime Header Speed Pill (no clashing cyan-blue) */
+    ".dc-speed-pill{appearance:none;-webkit-appearance:none;flex-shrink:0;display:inline-flex;align-items:center;gap:3px;padding:1.5px 6px;margin:0;border-radius:4px;font-family:inherit;font-size:9.8px;font-weight:700;line-height:1.2;cursor:pointer;border:1px solid rgba(148,184,122,0.3);background:rgba(138,176,112,0.12);color:#C4D6B6;transition:background 130ms ease,border-color 130ms ease,color 130ms ease,transform 90ms ease;}",
+    ".dc-speed-pill svg{width:10.5px;height:10.5px;flex-shrink:0;display:block;}",
+    ".dc-speed-pill:hover{background:rgba(150,198,62,0.22);border-color:rgba(196,238,88,0.55);color:#E5F4D6;}",
+    ".dc-speed-pill:active{transform:scale(0.95);}",
+    ".dc-speed-pill[data-speed='fast']{color:#CBEB78;border-color:rgba(168,218,74,0.42);background:rgba(142,196,54,0.16);}",
+    ".dc-speed-pill[data-speed='normal']{color:#C2D4B4;border-color:rgba(148,182,126,0.3);background:rgba(138,172,116,0.12);}",
+    ".dc-speed-pill[data-speed='slow']{color:#B8CFA0;border-color:rgba(140,178,104,0.34);background:rgba(116,154,82,0.14);}",
+    ".dc-row2{flex:1;min-width:0;font-size:10.5px;font-weight:500;color:#9BB090;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;}",
+    /* Right Action Buttons — Crisp Lucide-style SVGs, never shrink or clip */
     ".dc-actions{flex-shrink:0;display:flex;align-items:center;gap:3px;}",
-    ".dc-btn{appearance:none;-webkit-appearance:none;width:27px;height:27px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(150,198,62,0.28);background:rgba(32,44,33,0.88);color:#E5EFE0;font-size:13.5px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease,transform 100ms ease;}",
-    ".dc-btn:hover{background:rgba(52,72,50,0.95);border-color:rgba(217,255,72,0.6);}",
+    ".dc-inline-row{display:flex;align-items:center;gap:5px;flex-shrink:0;}",
+    ".dc-btn{appearance:none;-webkit-appearance:none;width:27px;height:27px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(148,192,82,0.24);background:rgba(28,39,29,0.9);color:#DCE9D4;font-size:13px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease,color 140ms ease,transform 100ms ease;}",
+    ".dc-btn svg{width:14.5px;height:14.5px;display:block;flex-shrink:0;}",
+    ".dc-btn:hover{background:rgba(46,64,45,0.95);border-color:rgba(196,238,88,0.52);color:#F2F8EE;}",
     ".dc-btn:active{transform:scale(0.93);}",
-    ".dc-btn[data-active='true']{color:#D9FF48;border-color:rgba(217,255,72,0.68);background:rgba(68,94,38,0.52);}",
-    ".dc-btn[data-muted='true']{color:#F87171;border-color:rgba(248,113,113,0.45);background:rgba(68,24,24,0.55);}",
+    ".dc-btn[data-active='true']{color:#D4F75C;border-color:rgba(198,242,76,0.56);background:rgba(64,88,36,0.46);}",
+    ".dc-btn[data-muted='true']{color:#FCA5A5;border-color:rgba(248,113,113,0.42);background:rgba(68,24,24,0.52);}",
+    ".dc-close-btn{appearance:none;-webkit-appearance:none;width:26px;height:26px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(148,192,82,0.24);background:rgba(28,39,29,0.9);color:#DCE9D4;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease;}",
+    ".dc-close-btn:hover{background:rgba(52,72,50,0.95);border-color:rgba(217,255,72,0.55);}",
     "@keyframes dc-spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}",
     ".dc-spinning{animation:dc-spin 420ms ease;}",
     /* Collapsed 44x44 Bubble */
     ".dc-bubble-wrap{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;touch-action:none;}",
-    ".dc-bubble{width:44px;height:44px;border-radius:50%;background:rgba(17,24,18,0.95);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:2px solid rgba(217,255,72,0.85);box-shadow:0 6px 20px rgba(0,0,0,0.55),0 0 12px rgba(150,198,62,0.25);display:flex;align-items:center;justify-content:center;transition:transform 120ms ease;}",
+    ".dc-bubble{width:44px;height:44px;border-radius:50%;background:rgba(15,21,16,0.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:2px solid rgba(201,245,66,0.85);box-shadow:0 6px 20px rgba(0,0,0,0.55),0 0 12px rgba(150,198,62,0.22);display:flex;align-items:center;justify-content:center;transition:transform 120ms ease;}",
     ".dc-bubble:active{transform:scale(0.93);}",
     ".dc-bubble svg{width:30px;height:30px;display:block;}",
-    ".dc-bubble-badge{max-width:66px;padding:1.5px 6px;border-radius:8px;background:rgba(17,24,18,0.95);border:1px solid rgba(150,198,62,0.7);color:#D9FF48;font-size:10.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,0.48);}",
-    /* Quick Settings Panel */
-    ".dc-panel{border-top:1px solid rgba(150,198,62,0.28);padding:9px 10px 8px;display:flex;flex-direction:column;gap:8px;max-height:min(72vh,430px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:rgba(13,19,14,0.96);}",
-    ".dc-sec{display:flex;flex-direction:column;gap:4px;}",
-    ".dc-lbl-row{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#B8C9AE;font-weight:600;}",
-    ".dc-val-highlight{color:#D9FF48;font-weight:800;font-size:11.5px;}",
-    ".dc-range{width:100%;height:22px;margin:0;accent-color:#A3E635;cursor:pointer;}",
+    ".dc-bubble-badge{max-width:66px;padding:1.5px 6px;border-radius:8px;background:rgba(15,21,16,0.96);border:1px solid rgba(150,198,62,0.65);color:#D9FF48;font-size:10.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,0.48);}",
+    /* Quick Settings Panel — Flex Column with Scrollable Body + Sticky Pinned Account Footer */
+    ".dc-panel{border-top:1px solid rgba(150,198,62,0.24);display:flex;flex-direction:column;max-height:min(84vh,545px);overflow:hidden;background:var(--dc-bg-panel);}",
+    ".dc-panel-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:8px 10px 7px;display:flex;flex-direction:column;gap:0;}",
+    /* 3 Clear Visual Groups separated by subtle 1px low-opacity dividers */
+    ".dc-group{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--dc-border-div);}",
+    ".dc-group:last-child{padding-bottom:2px;margin-bottom:0;border-bottom:none;}",
+    ".dc-sec{display:flex;flex-direction:column;gap:3.5px;}",
+    ".dc-lbl-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--dc-txt-lbl);font-weight:600;line-height:1.25;}",
+    /* Secondary value labels: calm sage-olive, medium-semibold, tabular figures — never competes with Header move */
+    ".dc-val-highlight{color:var(--dc-txt-val);font-weight:600;font-size:10.6px;font-variant-numeric:tabular-nums;padding:1px 5.5px;border-radius:4px;background:rgba(148,192,82,0.08);border:1px solid rgba(148,192,82,0.14);}",
+    ".dc-pay-panel .dc-val-highlight{color:#E4F784;font-weight:700;font-size:11.2px;background:rgba(163,230,53,0.12);border-color:rgba(163,230,53,0.25);}",
+    /* Custom Tactile Dark-Mode Range Slider */
+    ".dc-range{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:pointer;}",
+    ".dc-range::-webkit-slider-runnable-track{height:5px;border-radius:99px;background:rgba(32,44,34,0.96);border:1px solid rgba(148,192,82,0.22);}",
+    ".dc-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:#C4F042;border:2px solid #101711;box-shadow:0 1px 4px rgba(0,0,0,0.55);transition:transform 110ms ease,background 110ms ease;}",
+    ".dc-range::-webkit-slider-thumb:hover{transform:scale(1.12);background:#D9FF48;}",
+    ".dc-range::-moz-range-track{height:5px;border-radius:99px;background:rgba(32,44,34,0.96);border:1px solid rgba(148,192,82,0.22);}",
+    ".dc-range::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#C4F042;border:2px solid #101711;box-shadow:0 1px 4px rgba(0,0,0,0.55);}",
     /* Segmented Switch */
-    ".dc-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:9px;background:rgba(27,37,28,0.95);border:1px solid rgba(150,198,62,0.24);}",
-    ".dc-seg-3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:9px;background:rgba(27,37,28,0.95);border:1px solid rgba(150,198,62,0.28);}",
-    ".dc-seg-btn{appearance:none;-webkit-appearance:none;border:1px solid transparent;border-radius:6px;padding:5px 4px;font-size:11px;font-weight:700;color:#A8BA9E;background:transparent;cursor:pointer;white-space:nowrap;transition:all 130ms ease;}",
-    ".dc-seg-btn:hover{color:#ECF4E6;background:rgba(255,255,255,0.05);}",
-    ".dc-seg-btn[data-selected='true']{background:rgba(150,198,62,0.26);color:#D9FF48;box-shadow:0 1px 4px rgba(0,0,0,0.3);border:1px solid rgba(217,255,72,0.45);}",
-    ".dc-float-tip{position:fixed;z-index:2147483647;pointer-events:none;max-width:260px;padding:5.5px 9px;border-radius:8px;background:rgba(12,20,14,0.97);border:1px solid rgba(217,255,72,0.68);box-shadow:0 8px 22px rgba(0,0,0,0.58);color:#F3F9ED;font-size:11px;font-weight:600;line-height:1.35;text-align:center;opacity:0;transform:translateY(3px);transition:opacity 110ms ease,transform 110ms ease;}",
+    ".dc-seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:2.5px;border-radius:8px;background:rgba(20,28,21,0.96);border:1px solid var(--dc-border-ctrl);}",
+    ".dc-seg-3{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:2.5px;border-radius:8px;background:rgba(20,28,21,0.96);border:1px solid var(--dc-border-ctrl);}",
+    ".dc-seg-btn{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;border-radius:6px;padding:4.5px 4px;font-family:inherit;font-size:10.8px;font-weight:600;color:#9BB091;background:transparent;cursor:pointer;white-space:nowrap;transition:background 130ms ease,color 130ms ease,border-color 130ms ease;}",
+    ".dc-seg-btn svg{width:11.5px;height:11.5px;flex-shrink:0;display:block;opacity:0.82;}",
+    ".dc-seg-btn:hover{color:#EBF4E5;background:rgba(255,255,255,0.04);}",
+    ".dc-seg-btn[data-selected='true']{background:rgba(136,188,48,0.2);color:#E5F7B4;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.32);border-color:rgba(190,236,78,0.42);}",
+    ".dc-seg-btn[data-selected='true'] svg{opacity:1;color:#CCF458;}",
+    ".dc-float-tip{position:fixed;z-index:2147483647;pointer-events:none;max-width:252px;padding:5.5px 9px;border-radius:8px;background:#0C130D;border:1px solid rgba(182,228,72,0.58);box-shadow:0 10px 24px rgba(0,0,0,0.68);color:#EFF7E9;font-size:10.8px;font-weight:600;line-height:1.35;text-align:center;opacity:0;transform:translateY(3px);transition:opacity 110ms ease,transform 110ms ease;}",
     ".dc-float-tip[data-show='true']{opacity:1;transform:translateY(0);}",
-    /* Opening Selector + Quick Search */
-    ".dc-search{width:100%;padding:6px 9px;border-radius:8px;border:1px solid rgba(150,198,62,0.36);background:rgba(24,33,25,0.95);color:#F1F7EC;font-size:12px;outline:none;user-select:text;-webkit-user-select:text;}",
-    ".dc-search::placeholder{color:#7C8F73;}",
-    ".dc-search:focus{border-color:#D9FF48;box-shadow:0 0 0 2px rgba(217,255,72,0.16);}",
-    "@media (max-width:768px){.dc-search{font-size:16px;padding:5px 9px;}}",
+    /* Opening Selector + Quick Search + Distinct White/Black Piece Icons */
+    ".dc-search{width:100%;padding:5px 8.5px;border-radius:7px;border:1px solid var(--dc-border-ctrl);background:rgba(20,28,21,0.96);color:#EFF6EA;font-family:inherit;font-size:11.5px;outline:none;user-select:text;-webkit-user-select:text;transition:border-color 130ms ease,box-shadow 130ms ease;}",
+    ".dc-search::placeholder{color:#788B70;}",
+    ".dc-search:focus{border-color:rgba(196,240,76,0.75);box-shadow:0 0 0 2px rgba(196,240,76,0.14);}",
+    "@media (max-width:768px){.dc-search{font-size:16px;padding:5px 8.5px;}}",
     ".dc-open-row{display:flex;align-items:center;gap:6px;}",
-    ".dc-open-tag{width:56px;flex-shrink:0;font-size:11px;font-weight:700;color:#C9D7C0;}",
-    ".dc-select{flex:1;min-width:0;padding:5px 7px;border-radius:7px;border:1px solid rgba(150,198,62,0.35);background:rgba(25,35,26,0.96);color:#ECF4E6;font-size:11.5px;font-weight:600;outline:none;cursor:pointer;}",
-    ".dc-select:focus{border-color:#D9FF48;}",
+    ".dc-open-tag{width:62px;flex-shrink:0;display:inline-flex;align-items:center;gap:5.5px;font-size:10.8px;font-weight:600;color:#C8D7BF;}",
+    ".dc-open-tag[data-side='white']{color:#F2F8EE;}",
+    ".dc-open-tag[data-side='black']{color:#BDCCB3;}",
+    ".dc-piece-icon{width:17px;height:17px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;border-radius:4.5px;}",
+    ".dc-piece-icon[data-side='white']{background:rgba(255,255,255,0.1);border:1px solid rgba(242,249,238,0.34);}",
+    ".dc-piece-icon[data-side='black']{background:rgba(7,10,8,0.92);border:1px solid rgba(196,214,186,0.3);}",
+    ".dc-piece-icon svg{width:13px;height:13px;display:block;}",
+    ".dc-select{flex:1;min-width:0;padding:4.5px 6.5px;border-radius:7px;border:1px solid var(--dc-border-ctrl);background:var(--dc-bg-ctrl);color:#ECF4E6;font-family:inherit;font-size:11.2px;font-weight:600;outline:none;cursor:pointer;transition:border-color 130ms ease;}",
+    ".dc-select:hover{border-color:rgba(176,220,84,0.45);}",
+    ".dc-select:focus{border-color:rgba(196,240,76,0.78);}",
     "@media (max-width:768px){.dc-select{font-size:14px;}}",
-    ".dc-filter-results{display:flex;flex-direction:column;gap:3px;max-height:124px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px;border-radius:8px;background:rgba(19,27,20,0.98);border:1px solid rgba(150,198,62,0.32);}",
-    ".dc-filter-item{appearance:none;-webkit-appearance:none;text-align:left;width:100%;padding:5px 7px;border-radius:6px;border:1px solid transparent;background:rgba(32,44,33,0.65);color:#E5EFE0;font-size:11px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:6px;}",
-    ".dc-filter-item:hover,.dc-filter-item[data-picked='true']{background:rgba(132,184,48,0.24);border-color:rgba(217,255,72,0.5);color:#D9FF48;}",
-    ".dc-filter-empty{font-size:11px;color:#8EA184;padding:4px 6px;text-align:center;}",
-    ".dc-warn{padding:6px 8px;border-radius:8px;background:rgba(245,158,11,0.16);border:1px solid rgba(251,191,36,0.68);color:#FDE68A;font-size:10.8px;font-weight:600;line-height:1.35;}",
-    /* Display Toggle Chips */
+    ".dc-filter-results{display:flex;flex-direction:column;gap:3px;max-height:118px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px;border-radius:8px;background:rgba(16,23,17,0.98);border:1px solid rgba(150,198,62,0.3);}",
+    ".dc-filter-item{appearance:none;-webkit-appearance:none;text-align:left;width:100%;padding:4.5px 7px;border-radius:6px;border:1px solid transparent;background:rgba(28,39,29,0.68);color:#E5EFE0;font-family:inherit;font-size:10.8px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:5.5px;}",
+    ".dc-filter-item:hover,.dc-filter-item[data-picked='true']{background:rgba(132,184,48,0.22);border-color:rgba(196,240,76,0.45);color:#E6F7B8;}",
+    ".dc-filter-empty{font-size:10.8px;color:#8EA184;padding:4px 6px;text-align:center;}",
+    ".dc-warn{padding:5.5px 8px;border-radius:7px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.58);color:#FDE68A;font-size:10.5px;font-weight:600;line-height:1.35;}",
+    /* Display Stateful Toggle Switches (with unmistakable ON/OFF status LED indicator) */
     ".dc-toggles{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}",
-    ".dc-chip{appearance:none;-webkit-appearance:none;padding:5px 4px;border-radius:7px;border:1px solid rgba(150,198,62,0.28);background:rgba(26,36,27,0.92);color:#9FB195;font-size:10.8px;font-weight:700;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:all 130ms ease;}",
-    ".dc-chip[data-on='true']{background:rgba(132,184,48,0.24);border-color:rgba(217,255,72,0.65);color:#D9FF48;}",
-    ".dc-shortcuts{font-size:9.8px;color:#7D9174;text-align:center;padding-top:2px;border-top:1px dashed rgba(150,198,62,0.18);letter-spacing:0.1px;}",
-    /* Quota Strip & Auth CTA (v2.6) */
-    ".dc-quota-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;border-top:1px solid rgba(150,198,62,0.22);background:rgba(12,18,13,0.92);font-size:11px;}",
+    ".dc-chip{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 5px;border-radius:7px;border:1px solid rgba(132,156,120,0.2);background:rgba(17,24,18,0.82);color:#829579;font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;transition:background 130ms ease,border-color 130ms ease,color 130ms ease;}",
+    ".dc-chip:hover{border-color:rgba(166,208,82,0.38);color:#C4D5B8;}",
+    ".dc-chip-dot{width:6.5px;height:6.5px;border-radius:50%;flex-shrink:0;background:transparent;border:1.5px solid rgba(132,152,122,0.52);transition:background 130ms ease,border-color 130ms ease,box-shadow 130ms ease;}",
+    ".dc-chip-lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".dc-chip[data-on='true']{background:rgba(132,184,48,0.17);border-color:rgba(182,228,72,0.46);color:#ECF5E6;font-weight:700;}",
+    ".dc-chip[data-on='true'] .dc-chip-dot{background:#C8F542;border-color:#E5FF8A;box-shadow:0 0 6px rgba(200,245,66,0.7);}",
+    /* Sticky / Pinned Bottom Account & Shortcuts Footer (never clipped by scroll overflow) */
+    ".dc-panel-foot{flex-shrink:0;display:flex;flex-direction:column;gap:5px;padding:6.5px 10px 6.5px;background:var(--dc-bg-foot);border-top:1px solid var(--dc-border-div);}",
+    ".dc-shortcuts{font-size:9.6px;color:var(--dc-txt-dim);text-align:center;letter-spacing:0.08px;line-height:1.25;}",
+    /* Quota Strip & Auth CTA */
+    ".dc-quota-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;border-top:1px solid rgba(150,198,62,0.2);background:rgba(12,18,13,0.94);font-size:11px;}",
     ".dc-quota-left{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;color:#D6E5CC;}",
     ".dc-quota-left[data-vip='true']{color:#FDE047;}",
     ".dc-quota-left[data-low='true']{color:#FBBF24;}",
     ".dc-quota-left[data-empty='true']{color:#FCA5A5;}",
-    ".dc-cta-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(217,255,72,0.65);border-radius:7px;padding:4px 9px;background:linear-gradient(180deg,#D9FF48 0%,#B7E62E 100%);color:#10180D;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;transition:transform 100ms ease,filter 130ms ease;}",
+    ".dc-cta-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(217,255,72,0.65);border-radius:7px;padding:4px 9px;background:linear-gradient(180deg,#D9FF48 0%,#B7E62E 100%);color:#10180D;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;transition:transform 100ms ease,filter 130ms ease;}",
     ".dc-cta-btn:hover{filter:brightness(1.06);}",
     ".dc-cta-btn:active{transform:scale(0.96);}",
     ".dc-cta-btn.gold{background:linear-gradient(180deg,#FDE047 0%,#F59E0B 100%);border-color:rgba(253,224,71,0.8);color:#1C1304;}",
-    ".dc-ghost-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(150,198,62,0.34);border-radius:7px;padding:3.5px 7px;background:rgba(28,39,29,0.9);color:#C9D7C0;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;}",
-    ".dc-ghost-btn:hover{border-color:rgba(217,255,72,0.6);color:#ECF4E6;}",
+    ".dc-ghost-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(148,192,82,0.3);border-radius:6px;padding:3.5px 8px;background:rgba(25,35,26,0.92);color:#C9D7C0;font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:border-color 130ms ease,color 130ms ease,background 130ms ease;}",
+    ".dc-ghost-btn:hover{border-color:rgba(196,240,76,0.58);color:#EFF6EA;background:rgba(36,50,37,0.95);}",
     ".dc-paste-row{display:flex;align-items:center;gap:5px;padding:5px 9px 7px;background:rgba(12,18,13,0.95);border-top:1px dashed rgba(150,198,62,0.2);}",
-    ".dc-paste-inp{flex:1;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid rgba(150,198,62,0.4);background:#151F16;color:#F1F7EC;font-size:11.5px;outline:none;user-select:text;-webkit-user-select:text;}",
+    ".dc-paste-inp{flex:1;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid rgba(150,198,62,0.4);background:#151F16;color:#F1F7EC;font-family:inherit;font-size:11.5px;outline:none;user-select:text;-webkit-user-select:text;}",
     "@media (max-width:768px){.dc-paste-inp{font-size:16px;}}",
     /* VietQR 20.000đ / 30 ngày Upgrade Panel */
     ".dc-pay-panel{border-top:1px solid rgba(250,204,21,0.35);padding:10px 11px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,rgba(20,27,18,0.98) 0%,rgba(12,17,13,0.98) 100%);max-height:min(76vh,460px);overflow-y:auto;-webkit-overflow-scrolling:touch;}",
@@ -7850,10 +7899,10 @@
     "@keyframes dc-pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.35;transform:scale(0.82);}}",
     ".dc-dot-live{width:7px;height:7px;border-radius:50%;background:#4ADE80;animation:dc-pulse 1.3s infinite ease-in-out;flex-shrink:0;}",
     ".dc-pay-actions{display:grid;grid-template-columns:1fr auto;gap:6px;}",
-    ".dc-acct-box{padding:7px 8px;border-radius:9px;background:rgba(23,33,24,0.92);border:1px solid rgba(150,198,62,0.25);display:flex;align-items:center;justify-content:space-between;gap:8px;}",
+    ".dc-acct-box{padding:5.5px 8px;border-radius:8px;background:rgba(21,30,22,0.94);border:1px solid rgba(148,192,82,0.22);display:flex;align-items:center;justify-content:space-between;gap:8px;}",
     ".dc-acct-meta{min-width:0;display:flex;flex-direction:column;gap:1px;}",
-    ".dc-acct-name{font-size:11.5px;font-weight:800;color:#ECF4E6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-    ".dc-acct-sub{font-size:10px;color:#98AB8D;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".dc-acct-name{font-size:11.2px;font-weight:700;color:#EEF5E9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+    ".dc-acct-sub{font-size:9.8px;color:#93A788;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
     ".dc-err-strip{padding:5px 9px;background:rgba(127,29,29,0.55);border-top:1px solid rgba(248,113,113,0.4);color:#FECACA;font-size:10.6px;display:flex;align-items:center;justify-content:space-between;gap:6px;}"
   ].join("\n");
 
@@ -7969,6 +8018,130 @@
     );
 
     return svg;
+  }
+
+  /**
+   * Build crisp Lucide-style inline Vector SVG UI icons (zero emojis, 100% createElementNS).
+   */
+  function buildUiIconSvg(doc, name) {
+    const svg = createSvgEl(doc, "svg", {
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true"
+    });
+
+    if (name === "eye") {
+      svg.appendChild(
+        createSvgEl(doc, "path", {
+          d: "M2.06 12.35a1 1 0 0 1 0-.7C3.78 7.5 7.56 5 12 5s8.22 2.5 9.94 6.65a1 1 0 0 1 0 .7C20.22 16.5 16.44 19 12 19s-8.22-2.5-9.94-6.65Z"
+        })
+      );
+      svg.appendChild(createSvgEl(doc, "circle", { cx: "12", cy: "12", r: "3" }));
+    } else if (name === "eye-off") {
+      svg.appendChild(
+        createSvgEl(doc, "path", {
+          d: "M10.73 5.08A10.43 10.43 0 0 1 12 5c4.44 0 8.22 2.5 9.94 6.65a1 1 0 0 1 0 .7 10.7 10.7 0 0 1-4.12 4.92"
+        })
+      );
+      svg.appendChild(
+        createSvgEl(doc, "path", {
+          d: "M6.61 6.61A10.8 10.8 0 0 0 2.06 11.65a1 1 0 0 0 0 .7C3.78 16.5 7.56 19 12 19a10.4 10.4 0 0 0 5.39-1.47"
+        })
+      );
+      svg.appendChild(createSvgEl(doc, "line", { x1: "2", y1: "2", x2: "22", y2: "22" }));
+    } else if (name === "sync") {
+      svg.appendChild(createSvgEl(doc, "path", { d: "M21 12a9 9 0 1 1-2.64-6.36L21 8" }));
+      svg.appendChild(createSvgEl(doc, "polyline", { points: "21 3 21 8 16 8" }));
+    } else if (name === "settings") {
+      svg.appendChild(createSvgEl(doc, "circle", { cx: "12", cy: "12", r: "3" }));
+      svg.appendChild(
+        createSvgEl(doc, "path", {
+          d: "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+        })
+      );
+    } else if (name === "minus") {
+      svg.appendChild(createSvgEl(doc, "line", { x1: "5", y1: "12", x2: "19", y2: "12" }));
+    } else if (name === "close") {
+      svg.appendChild(createSvgEl(doc, "line", { x1: "18", y1: "6", x2: "6", y2: "18" }));
+      svg.appendChild(createSvgEl(doc, "line", { x1: "6", y1: "6", x2: "18", y2: "18" }));
+    } else if (name === "bolt") {
+      svg.appendChild(
+        createSvgEl(doc, "polygon", {
+          points: "13 2 3 14 12 14 11 22 21 10 12 10 13 2",
+          fill: "currentColor",
+          "stroke-width": "1.4"
+        })
+      );
+    } else if (name === "gauge") {
+      svg.appendChild(createSvgEl(doc, "path", { d: "M12 14l3.5-3.5" }));
+      svg.appendChild(createSvgEl(doc, "path", { d: "M3.34 19a10 10 0 1 1 17.32 0" }));
+    } else if (name === "layers") {
+      svg.appendChild(createSvgEl(doc, "polygon", { points: "12 2 2 7 12 12 22 7 12 2" }));
+      svg.appendChild(createSvgEl(doc, "polyline", { points: "2 12 12 17 22 12" }));
+      svg.appendChild(createSvgEl(doc, "polyline", { points: "2 17 12 22 22 17" }));
+    }
+    return svg;
+  }
+
+  /**
+   * Build distinct White (bright ivory) vs Black (deep obsidian with light rim) chess pawn SVG.
+   */
+  function buildChessPawnSvg(doc, side) {
+    const isBlack = side === "black";
+    const svg = createSvgEl(doc, "svg", {
+      viewBox: "0 0 24 24",
+      fill: "none",
+      "aria-hidden": "true"
+    });
+    svg.appendChild(
+      createSvgEl(doc, "path", {
+        d: "M12 3.3a3.5 3.5 0 0 0-2.25 6.18c-.95.82-1.55 1.92-1.65 3.22h7.8c-.1-1.3-.7-2.4-1.65-3.22A3.5 3.5 0 0 0 12 3.3ZM8.2 15.2c-.82 1.4-2.1 2.7-2.8 3.6v1.7h13.2v-1.7c-.7-.9-1.98-2.2-2.8-3.6H8.2Z",
+        fill: isBlack ? "#0D120E" : "#FFFFFF",
+        stroke: isBlack ? "#E4F0DC" : "#162017",
+        "stroke-width": isBlack ? "1.85" : "1.25",
+        "stroke-linejoin": "round"
+      })
+    );
+    return svg;
+  }
+
+  function setButtonIcon(doc, btn, iconName) {
+    while (btn.firstChild) btn.removeChild(btn.firstChild);
+    btn.appendChild(buildUiIconSvg(doc, iconName));
+  }
+
+  function setIconLabelContent(doc, el, iconName, text) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    el.appendChild(buildUiIconSvg(doc, iconName));
+    el.appendChild(createEl(doc, "span", null, text));
+  }
+
+  function buildToggleChip(doc, labelText) {
+    const btn = createEl(doc, "button", "dc-chip");
+    btn.type = "button";
+    btn.setAttribute("role", "switch");
+    btn.setAttribute("aria-checked", "true");
+    const dot = createEl(doc, "span", "dc-chip-dot");
+    dot.setAttribute("aria-hidden", "true");
+    const lbl = createEl(doc, "span", "dc-chip-lbl", labelText);
+    btn.appendChild(dot);
+    btn.appendChild(lbl);
+    return btn;
+  }
+
+  function buildOpeningSideTag(doc, side, labelText) {
+    const wrap = createEl(doc, "span", "dc-open-tag");
+    wrap.setAttribute("data-side", side);
+    const badge = createEl(doc, "span", "dc-piece-icon");
+    badge.setAttribute("data-side", side);
+    badge.appendChild(buildChessPawnSvg(doc, side));
+    wrap.appendChild(badge);
+    wrap.appendChild(createEl(doc, "span", null, labelText));
+    return wrap;
   }
 
   function isRiskyOpeningKey(key, entry) {
@@ -8169,6 +8342,7 @@
     this._lastViewState = {};
     this._dragState = null;
     this._suppressNextClick = false;
+    this._tipTimer = null;
 
     this._buildDom();
     this._bindEvents();
@@ -8218,42 +8392,53 @@
     const row1 = createEl(doc, "div", "dc-row1");
     this._evalBadgeEl = createEl(doc, "span", "dc-eval-pill", "0.0");
     this._mainMoveEl = createEl(doc, "span", "dc-move-main", "Sẵn sàng theo dõi");
-    this._sideTagEl = createEl(doc, "span", "dc-side-tag", "\u2659 Trắng");
+    this._sideTagEl = createEl(doc, "span", "dc-side-tag");
+    this._sideTagSide = "";
+    this._setHeaderSideBadge("white");
     row1.appendChild(this._evalBadgeEl);
     row1.appendChild(this._mainMoveEl);
     row1.appendChild(this._sideTagEl);
 
     const row2Wrap = createEl(doc, "div", "dc-row2-wrap");
-    this._quickSpeedBtn = createEl(doc, "button", "dc-speed-pill", "\u2696 Thường");
+    this._quickSpeedBtn = createEl(doc, "button", "dc-speed-pill");
     this._quickSpeedBtn.type = "button";
     this._quickSpeedBtn.setAttribute("data-action", "cycle-speed");
+    setIconLabelContent(doc, this._quickSpeedBtn, SPEED_MODE_META.normal.icon, SPEED_MODE_META.normal.pillLabel);
     this._subLineEl = createEl(doc, "div", "dc-row2", "Tự động nhận diện bàn cờ Chess.com & Lichess");
     row2Wrap.appendChild(this._quickSpeedBtn);
     row2Wrap.appendChild(this._subLineEl);
     midCol.appendChild(row1);
     midCol.appendChild(row2Wrap);
 
-    // Right button cluster (never clips on 360px screens)
+    // Right button cluster (4 crisp SVG icon buttons — never clips on 360px screens)
     const actions = createEl(doc, "div", "dc-actions");
-    this._btnArrows = createEl(doc, "button", "dc-btn", "\uD83D\uDC41");
+    this._btnArrows = createEl(doc, "button", "dc-btn");
     this._btnArrows.type = "button";
     this._btnArrows.title = "Bật/tắt mũi tên gợi ý (Alt+A)";
+    this._btnArrows.setAttribute("aria-label", "Bật/tắt mũi tên gợi ý (Alt+A)");
     this._btnArrows.setAttribute("data-action", "toggle-arrows");
+    setButtonIcon(doc, this._btnArrows, "eye");
 
-    this._btnSync = createEl(doc, "button", "dc-btn", "\u21BB");
+    this._btnSync = createEl(doc, "button", "dc-btn");
     this._btnSync.type = "button";
     this._btnSync.title = "Đồng bộ & phân tích lại ngay (Alt+R)";
+    this._btnSync.setAttribute("aria-label", "Đồng bộ & phân tích lại ngay (Alt+R)");
     this._btnSync.setAttribute("data-action", "sync");
+    setButtonIcon(doc, this._btnSync, "sync");
 
-    this._btnGear = createEl(doc, "button", "dc-btn", "\u2699");
+    this._btnGear = createEl(doc, "button", "dc-btn");
     this._btnGear.type = "button";
     this._btnGear.title = "Cài đặt nhanh";
+    this._btnGear.setAttribute("aria-label", "Cài đặt nhanh");
     this._btnGear.setAttribute("data-action", "settings");
+    setButtonIcon(doc, this._btnGear, "settings");
 
-    this._btnCollapse = createEl(doc, "button", "dc-btn", "\u2212");
+    this._btnCollapse = createEl(doc, "button", "dc-btn");
     this._btnCollapse.type = "button";
     this._btnCollapse.title = "Thu gọn thành bong bóng (Alt+H)";
+    this._btnCollapse.setAttribute("aria-label", "Thu gọn thành bong bóng (Alt+H)");
     this._btnCollapse.setAttribute("data-action", "collapse");
+    setButtonIcon(doc, this._btnCollapse, "minus");
 
     actions.appendChild(this._btnArrows);
     actions.appendChild(this._btnSync);
@@ -8294,10 +8479,27 @@
     shadow.appendChild(this.hudRoot);
   };
 
+  FloatingHud.prototype._setHeaderSideBadge = function _setHeaderSideBadge(side) {
+    const normalized = side === "black" ? "black" : "white";
+    if (this._sideTagSide === normalized) return;
+    this._sideTagSide = normalized;
+    const doc = this._doc;
+    while (this._sideTagEl.firstChild) this._sideTagEl.removeChild(this._sideTagEl.firstChild);
+    this._sideTagEl.setAttribute("data-side", normalized);
+    this._sideTagEl.appendChild(buildChessPawnSvg(doc, normalized));
+    this._sideTagEl.appendChild(createEl(doc, "span", null, normalized === "black" ? "Đen" : "Trắng"));
+  };
+
   FloatingHud.prototype._buildSettingsPanel = function _buildSettingsPanel(doc) {
     const panel = createEl(doc, "div", "dc-panel dc-hidden");
+    const body = createEl(doc, "div", "dc-panel-body dc-scroll");
 
-    // Section 0: Thinking Speed Selector (Nhanh · Bình thường · Chậm) — placed at very top for 1-click access
+    // =========================================================================
+    // GROUP 1: Cấu hình Engine (Tốc độ đi cờ + Sức mạnh Engine ELO + Chế độ gợi ý)
+    // =========================================================================
+    const engineGroup = createEl(doc, "div", "dc-group");
+
+    // 1A. Thinking Speed Selector (Nhanh · Bình thường · Chậm)
     const speedSec = createEl(doc, "div", "dc-sec");
     const speedHdr = createEl(doc, "div", "dc-lbl-row");
     speedHdr.appendChild(createEl(doc, "span", null, "Tốc độ đi cờ"));
@@ -8305,20 +8507,23 @@
     speedHdr.appendChild(this._speedHintEl);
 
     const speedSeg = createEl(doc, "div", "dc-seg-3");
-    this._speedFastBtn = createEl(doc, "button", "dc-seg-btn", SPEED_MODE_META.fast.label);
+    this._speedFastBtn = createEl(doc, "button", "dc-seg-btn");
     this._speedFastBtn.type = "button";
     this._speedFastBtn.setAttribute("data-speedmode", "fast");
     this._speedFastBtn.setAttribute("aria-label", SPEED_MODE_META.fast.tooltip);
+    setIconLabelContent(doc, this._speedFastBtn, SPEED_MODE_META.fast.icon, SPEED_MODE_META.fast.label);
 
-    this._speedNormalBtn = createEl(doc, "button", "dc-seg-btn", SPEED_MODE_META.normal.label);
+    this._speedNormalBtn = createEl(doc, "button", "dc-seg-btn");
     this._speedNormalBtn.type = "button";
     this._speedNormalBtn.setAttribute("data-speedmode", "normal");
     this._speedNormalBtn.setAttribute("aria-label", SPEED_MODE_META.normal.tooltip);
+    setIconLabelContent(doc, this._speedNormalBtn, SPEED_MODE_META.normal.icon, SPEED_MODE_META.normal.label);
 
-    this._speedSlowBtn = createEl(doc, "button", "dc-seg-btn", SPEED_MODE_META.slow.label);
+    this._speedSlowBtn = createEl(doc, "button", "dc-seg-btn");
     this._speedSlowBtn.type = "button";
     this._speedSlowBtn.setAttribute("data-speedmode", "slow");
     this._speedSlowBtn.setAttribute("aria-label", SPEED_MODE_META.slow.tooltip);
+    setIconLabelContent(doc, this._speedSlowBtn, SPEED_MODE_META.slow.icon, SPEED_MODE_META.slow.label);
 
     speedSeg.appendChild(this._speedFastBtn);
     speedSeg.appendChild(this._speedNormalBtn);
@@ -8326,7 +8531,7 @@
     speedSec.appendChild(speedHdr);
     speedSec.appendChild(speedSeg);
 
-    // Section 1: ELO Slider (800 -> 3200)
+    // 1B. ELO Slider (800 -> 3200)
     const eloSec = createEl(doc, "div", "dc-sec");
     const eloRow = createEl(doc, "div", "dc-lbl-row");
     eloRow.appendChild(createEl(doc, "span", null, "Sức mạnh Engine (ELO)"));
@@ -8338,11 +8543,12 @@
     this._eloSliderEl.min = "800";
     this._eloSliderEl.max = "3200";
     this._eloSliderEl.step = "50";
+    this._eloSliderEl.setAttribute("aria-label", "Sức mạnh Engine (ELO)");
 
     eloSec.appendChild(eloRow);
     eloSec.appendChild(this._eloSliderEl);
 
-    // Section 2: Side Mode Segmented Switch
+    // 1C. Side Mode Segmented Switch
     const modeSec = createEl(doc, "div", "dc-sec");
     const modeHdr = createEl(doc, "div", "dc-lbl-row");
     modeHdr.appendChild(createEl(doc, "span", null, "Chế độ gợi ý"));
@@ -8361,7 +8567,14 @@
     seg.appendChild(this._segBothBtn);
     modeSec.appendChild(seg);
 
-    // Section 3: Opening Book Search + White & Black Selectors + Risky Gambit Warning
+    engineGroup.appendChild(speedSec);
+    engineGroup.appendChild(eloSec);
+    engineGroup.appendChild(modeSec);
+
+    // =========================================================================
+    // GROUP 2: Tủ sách Khai cuộc (Tìm kiếm + Trắng sáng / Đen tối viền sáng)
+    // =========================================================================
+    const openGroup = createEl(doc, "div", "dc-group");
     const openSec = createEl(doc, "div", "dc-sec");
     const openHdr = createEl(doc, "div", "dc-lbl-row");
     openHdr.appendChild(createEl(doc, "span", null, "Tủ sách Khai cuộc"));
@@ -8372,20 +8585,23 @@
     this._searchInputEl.placeholder = "Tìm khai cuộc: London, Alien, Sicilian...";
     this._searchInputEl.autocomplete = "off";
     this._searchInputEl.spellcheck = false;
+    this._searchInputEl.setAttribute("aria-label", "Tìm kiếm khai cuộc");
     openSec.appendChild(this._searchInputEl);
 
-    this._searchResultsEl = createEl(doc, "div", "dc-filter-results dc-hidden");
+    this._searchResultsEl = createEl(doc, "div", "dc-filter-results dc-scroll dc-hidden");
     openSec.appendChild(this._searchResultsEl);
 
     const whiteRow = createEl(doc, "div", "dc-open-row");
-    whiteRow.appendChild(createEl(doc, "span", "dc-open-tag", "\u2659 Trắng"));
+    whiteRow.appendChild(buildOpeningSideTag(doc, "white", "Trắng"));
     this._whiteSelectEl = createEl(doc, "select", "dc-select");
+    this._whiteSelectEl.setAttribute("aria-label", "Khai cuộc quân Trắng");
     whiteRow.appendChild(this._whiteSelectEl);
     openSec.appendChild(whiteRow);
 
     const blackRow = createEl(doc, "div", "dc-open-row");
-    blackRow.appendChild(createEl(doc, "span", "dc-open-tag", "\u265F Đen"));
+    blackRow.appendChild(buildOpeningSideTag(doc, "black", "Đen"));
     this._blackSelectEl = createEl(doc, "select", "dc-select");
+    this._blackSelectEl.setAttribute("aria-label", "Khai cuộc quân Đen");
     blackRow.appendChild(this._blackSelectEl);
     openSec.appendChild(blackRow);
 
@@ -8396,25 +8612,27 @@
       "\u26A0 Cảnh báo Gambit Mạo Hiểm / Troll: Khai cuộc đang chọn chủ động thí quân hoặc đi Vua sớm — cân nhắc kỹ khi đấu xếp hạng!"
     );
     openSec.appendChild(this._warningBannerEl);
+    openGroup.appendChild(openSec);
 
-    // Section 4: Display Toggles & Arrow Opacity
+    // =========================================================================
+    // GROUP 3: Hiển thị trên bàn cờ (3 Toggle có đèn trạng thái + Độ đậm mũi tên)
+    // =========================================================================
+    const dispGroup = createEl(doc, "div", "dc-group");
     const dispSec = createEl(doc, "div", "dc-sec");
     const dispHdr = createEl(doc, "div", "dc-lbl-row");
     dispHdr.appendChild(createEl(doc, "span", null, "Hiển thị trên bàn cờ"));
     dispSec.appendChild(dispHdr);
 
     const toggles = createEl(doc, "div", "dc-toggles");
-    this._chipArrows = createEl(doc, "button", "dc-chip", "Mũi tên");
-    this._chipArrows.type = "button";
-    this._chipEval = createEl(doc, "button", "dc-chip", "Thanh Eval");
-    this._chipEval.type = "button";
-    this._chipPremove = createEl(doc, "button", "dc-chip", "Gợi ý Premove");
-    this._chipPremove.type = "button";
+    this._chipArrows = buildToggleChip(doc, "Mũi tên");
+    this._chipEval = buildToggleChip(doc, "Thanh Eval");
+    this._chipPremove = buildToggleChip(doc, "Gợi ý Premove");
     toggles.appendChild(this._chipArrows);
     toggles.appendChild(this._chipEval);
     toggles.appendChild(this._chipPremove);
     dispSec.appendChild(toggles);
 
+    const opSec = createEl(doc, "div", "dc-sec");
     const opRow = createEl(doc, "div", "dc-lbl-row");
     opRow.appendChild(createEl(doc, "span", null, "Độ đậm mũi tên"));
     this._opacityLabelEl = createEl(doc, "span", "dc-val-highlight", "88%");
@@ -8425,10 +8643,21 @@
     this._opacitySliderEl.min = "25";
     this._opacitySliderEl.max = "100";
     this._opacitySliderEl.step = "1";
-    dispSec.appendChild(opRow);
-    dispSec.appendChild(this._opacitySliderEl);
+    this._opacitySliderEl.setAttribute("aria-label", "Độ đậm mũi tên");
+    opSec.appendChild(opRow);
+    opSec.appendChild(this._opacitySliderEl);
 
-    // Section 5: Account & Subscription Card (v2.6.3)
+    dispGroup.appendChild(dispSec);
+    dispGroup.appendChild(opSec);
+
+    body.appendChild(engineGroup);
+    body.appendChild(openGroup);
+    body.appendChild(dispGroup);
+
+    // =========================================================================
+    // PINNED FOOTER: Thẻ tài khoản đồng bộ + Phím tắt (không bao giờ bị cắt lửng)
+    // =========================================================================
+    const foot = createEl(doc, "div", "dc-panel-foot");
     this._acctBoxEl = createEl(doc, "div", "dc-acct-box dc-hidden");
     const acctMeta = createEl(doc, "div", "dc-acct-meta");
     this._acctNameEl = createEl(doc, "div", "dc-acct-name", "Chưa đăng nhập");
@@ -8440,7 +8669,6 @@
     this._acctBoxEl.appendChild(acctMeta);
     this._acctBoxEl.appendChild(this._btnLogout);
 
-    // Section 6: PC Keyboard Shortcut Hint
     const shortcutsEl = createEl(
       doc,
       "div",
@@ -8448,13 +8676,11 @@
       "Alt+A: Mũi tên \u00B7 Alt+S: Tốc độ \u00B7 Alt+H: Thu gọn \u00B7 Alt+R: Đồng bộ"
     );
 
-    panel.appendChild(speedSec);
-    panel.appendChild(eloSec);
-    panel.appendChild(modeSec);
-    panel.appendChild(openSec);
-    panel.appendChild(dispSec);
-    panel.appendChild(this._acctBoxEl);
-    panel.appendChild(shortcutsEl);
+    foot.appendChild(this._acctBoxEl);
+    foot.appendChild(shortcutsEl);
+
+    panel.appendChild(body);
+    panel.appendChild(foot);
 
     return panel;
   };
@@ -8466,7 +8692,7 @@
     this._quotaBarEl = createEl(doc, "div", "dc-quota-bar");
     this._quotaLeftEl = createEl(doc, "div", "dc-quota-left", "\uD83D\uDD11 Đăng nhập tài khoản");
 
-    const rightBtns = createEl(doc, "div", "dc-actions");
+    const rightBtns = createEl(doc, "div", "dc-inline-row");
     this._btnPrimaryQuota = createEl(doc, "button", "dc-cta-btn", "\uD83D\uDD11 Đăng nhập Google");
     this._btnPrimaryQuota.type = "button";
     this._btnSecondaryQuota = createEl(doc, "button", "dc-ghost-btn", "Dán mã");
@@ -8504,7 +8730,7 @@
   };
 
   FloatingHud.prototype._buildPayPanel = function _buildPayPanel(doc) {
-    const pay = createEl(doc, "div", "dc-pay-panel dc-hidden");
+    const pay = createEl(doc, "div", "dc-pay-panel dc-scroll dc-hidden");
 
     const hdr = createEl(doc, "div", "dc-pay-hdr");
     const hdrText = createEl(doc, "div");
@@ -8518,9 +8744,11 @@
     hdrText.appendChild(this._payTitleEl);
     hdrText.appendChild(this._paySubEl);
 
-    this._btnClosePay = createEl(doc, "button", "dc-btn", "\u2715");
+    this._btnClosePay = createEl(doc, "button", "dc-close-btn");
     this._btnClosePay.type = "button";
     this._btnClosePay.title = "Đóng bảng nâng cấp";
+    this._btnClosePay.setAttribute("aria-label", "Đóng bảng nâng cấp");
+    setButtonIcon(doc, this._btnClosePay, "close");
     hdr.appendChild(hdrText);
     hdr.appendChild(this._btnClosePay);
 
@@ -8547,7 +8775,7 @@
 
     const rowCode = createEl(doc, "div", "dc-tx-line");
     rowCode.appendChild(createEl(doc, "span", null, "Nội dung CK:"));
-    const codeRight = createEl(doc, "div", "dc-actions");
+    const codeRight = createEl(doc, "div", "dc-inline-row");
     this._payCodeEl = createEl(doc, "span", "dc-tx-code", "DUCK------");
     this._btnCopyPayCode = createEl(doc, "button", "dc-ghost-btn", "Sao chép");
     this._btnCopyPayCode.type = "button";
@@ -8652,7 +8880,12 @@
       btn.type = "button";
       btn.setAttribute("data-picked", isSelected ? "true" : "false");
 
-      const prefix = m.side === "white" ? "\u2659 Trắng: " : "\u265F Đen: ";
+      const badge = createEl(doc, "span", "dc-piece-icon");
+      badge.setAttribute("data-side", m.side);
+      badge.appendChild(buildChessPawnSvg(doc, m.side));
+      btn.appendChild(badge);
+
+      const prefix = m.side === "white" ? "Trắng: " : "Đen: ";
       const nameSpan = createEl(doc, "span", null, prefix + m.label);
       nameSpan.style.overflow = "hidden";
       nameSpan.style.textOverflow = "ellipsis";
@@ -8672,11 +8905,16 @@
     }
   };
 
-  FloatingHud.prototype._showHoverTooltip = function _showHoverTooltip(anchorEl, text) {
+  FloatingHud.prototype._showHoverTooltip = function _showHoverTooltip(anchorEl, text, autoHideMs) {
     if (!this._tooltipEl || !anchorEl || !text) return;
+    if (this._tipTimer) {
+      clearTimeout(this._tipTimer);
+      this._tipTimer = null;
+    }
     this._tooltipEl.textContent = text;
     this._tooltipEl.classList.remove("dc-hidden");
     const anchorRect = anchorEl.getBoundingClientRect();
+    const cardRect = this._cardEl ? this._cardEl.getBoundingClientRect() : anchorRect;
     const tipRect = this._tooltipEl.getBoundingClientRect();
     const vw = root.innerWidth || 1024;
     const tipW = tipRect.width > 10 ? tipRect.width : 210;
@@ -8685,18 +8923,35 @@
     let left = anchorRect.left + anchorRect.width / 2 - tipW / 2;
     left = clamp(left, 8, Math.max(8, vw - tipW - 8));
 
-    // Place cleanly above button; flip below if button is too close to top of viewport
+    // Place cleanly above button; if near top edge while Settings panel is open, dock to the left of the card so it never covers panel headings
     let top = anchorRect.top - tipH - 7;
     if (top < 6) {
-      top = anchorRect.bottom + 7;
+      if (this._panelOpen && anchorEl === this._quickSpeedBtn && cardRect.left >= tipW + 14) {
+        left = cardRect.left - tipW - 8;
+        top = Math.max(8, anchorRect.top - 4);
+      } else {
+        top = anchorRect.bottom + 7;
+      }
     }
 
     this._tooltipEl.style.left = left.toFixed(1) + "px";
     this._tooltipEl.style.top = top.toFixed(1) + "px";
     this._tooltipEl.setAttribute("data-show", "true");
+
+    if (autoHideMs && autoHideMs > 0) {
+      const self = this;
+      this._tipTimer = setTimeout(function () {
+        self._tipTimer = null;
+        self._hideHoverTooltip();
+      }, autoHideMs);
+    }
   };
 
   FloatingHud.prototype._hideHoverTooltip = function _hideHoverTooltip() {
+    if (this._tipTimer) {
+      clearTimeout(this._tipTimer);
+      this._tipTimer = null;
+    }
     if (!this._tooltipEl) return;
     this._tooltipEl.setAttribute("data-show", "false");
     this._tooltipEl.classList.add("dc-hidden");
@@ -8718,7 +8973,7 @@
       if (self._suppressNextClick) return;
       self._cycleSpeedMode();
       const meta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
-      self._showHoverTooltip(self._quickSpeedBtn, meta.pillTooltip);
+      self._showHoverTooltip(self._quickSpeedBtn, meta.pillTooltip, 1600);
     });
     this._quickSpeedBtn.addEventListener("mouseenter", function () {
       const meta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
@@ -9165,18 +9420,25 @@
       this._cardEl.classList.remove("dc-hidden");
     }
 
-    // Eye button state
+    // Eye button state (crisp vector SVG eye / eye-off)
     if (s.showArrows) {
       this._btnArrows.setAttribute("data-active", "true");
       this._btnArrows.removeAttribute("data-muted");
-      this._btnArrows.textContent = "\uD83D\uDC41";
+      if (this._arrowsIconState !== "on") {
+        this._arrowsIconState = "on";
+        setButtonIcon(this._doc, this._btnArrows, "eye");
+      }
     } else {
       this._btnArrows.removeAttribute("data-active");
       this._btnArrows.setAttribute("data-muted", "true");
-      this._btnArrows.textContent = "\uD83D\uDE48";
+      if (this._arrowsIconState !== "off") {
+        this._arrowsIconState = "off";
+        setButtonIcon(this._doc, this._btnArrows, "eye-off");
+      }
     }
 
     this._btnGear.setAttribute("data-active", this._panelOpen ? "true" : "false");
+    this._btnGear.setAttribute("aria-expanded", this._panelOpen ? "true" : "false");
 
     // Speed Mode (`fast` | `normal` | `slow`)
     const spd =
@@ -9186,7 +9448,10 @@
     this._speedNormalBtn.setAttribute("data-selected", spd === "normal" ? "true" : "false");
     this._speedSlowBtn.setAttribute("data-selected", spd === "slow" ? "true" : "false");
     this._speedHintEl.textContent = spdMeta.shortDesc;
-    this._quickSpeedBtn.textContent = spdMeta.pillLabel;
+    if (this._quickSpeedState !== spd) {
+      this._quickSpeedState = spd;
+      setIconLabelContent(this._doc, this._quickSpeedBtn, spdMeta.icon, spdMeta.pillLabel);
+    }
     this._quickSpeedBtn.setAttribute("data-speed", spd);
     this._quickSpeedBtn.setAttribute("aria-label", spdMeta.pillTooltip);
 
@@ -9210,10 +9475,13 @@
       this._warningBannerEl.classList.add("dc-hidden");
     }
 
-    // Display chips & opacity
+    // Display chips & opacity (with aria-checked for switch role)
     this._chipArrows.setAttribute("data-on", s.showArrows ? "true" : "false");
+    this._chipArrows.setAttribute("aria-checked", s.showArrows ? "true" : "false");
     this._chipEval.setAttribute("data-on", s.showEvalBar ? "true" : "false");
+    this._chipEval.setAttribute("aria-checked", s.showEvalBar ? "true" : "false");
     this._chipPremove.setAttribute("data-on", s.showPremove ? "true" : "false");
+    this._chipPremove.setAttribute("aria-checked", s.showPremove ? "true" : "false");
 
     const op = clamp(Number(s.arrowOpacity) || 88, 25, 100);
     this._opacitySliderEl.value = String(op);
@@ -9237,9 +9505,8 @@
         : true;
     const isViewingHistory = Boolean(st.isViewingHistory || gs.isViewingHistory);
 
-    // Side badge
-    this._sideTagEl.textContent =
-      orientation === "black" ? "\u265F Đen" : "\u2659 Trắng";
+    // Side badge (distinct bright white vs dark rimmed pawn SVG)
+    this._setHeaderSideBadge(orientation === "black" ? "black" : "white");
 
     // Evaluation badge
     const evalObj = st.evaluation || (top1 && top1.evaluation) || null;
@@ -9536,6 +9803,7 @@
   FloatingHud.prototype.setState = FloatingHud.prototype.update;
 
   FloatingHud.prototype.destroy = function destroy() {
+    this._hideHoverTooltip();
     if (this._onResizeBound) {
       root.removeEventListener("resize", this._onResizeBound);
     }
