@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.6.2
-// @description  Gợi ý nước đi Stockfish WASM trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove, Free 5 ván/ngày & VIP 20k/tháng) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
+// @version      2.6.3
+// @description  Gợi ý nước đi Stockfish WASM trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
 // @match        https://chess.com/*
@@ -8128,11 +8128,11 @@
     dispSec.appendChild(opRow);
     dispSec.appendChild(this._opacitySliderEl);
 
-    // Section 5: Account & Subscription Card (v2.6)
+    // Section 5: Account & Subscription Card (v2.6.3)
     this._acctBoxEl = createEl(doc, "div", "dc-acct-box dc-hidden");
     const acctMeta = createEl(doc, "div", "dc-acct-meta");
     this._acctNameEl = createEl(doc, "div", "dc-acct-name", "Chưa đăng nhập");
-    this._acctSubEl = createEl(doc, "div", "dc-acct-sub", "Free 5 ván/ngày");
+    this._acctSubEl = createEl(doc, "div", "dc-acct-sub", "Tài khoản đồng bộ");
     acctMeta.appendChild(this._acctNameEl);
     acctMeta.appendChild(this._acctSubEl);
     this._btnLogout = createEl(doc, "button", "dc-ghost-btn", "Đăng xuất");
@@ -8163,7 +8163,7 @@
 
     // Main quota bar
     this._quotaBarEl = createEl(doc, "div", "dc-quota-bar");
-    this._quotaLeftEl = createEl(doc, "div", "dc-quota-left", "\uD83C\uDF81 Free 5 ván/ngày");
+    this._quotaLeftEl = createEl(doc, "div", "dc-quota-left", "\uD83D\uDD11 Đăng nhập tài khoản");
 
     const rightBtns = createEl(doc, "div", "dc-actions");
     this._btnPrimaryQuota = createEl(doc, "button", "dc-cta-btn", "\uD83D\uDD11 Đăng nhập Google");
@@ -8856,12 +8856,12 @@
     this._evalBadgeEl.textContent = evalFormatted.text;
     this._evalBadgeEl.setAttribute("data-tone", evalFormatted.tone);
 
-    // Primary move line (respects Auth & Daily 5-Game Quota gates)
+    // Primary move line (respects Auth & Daily Quota gates)
     if (gateCode === "AUTH_REQUIRED") {
-      this._mainMoveEl.textContent = "\uD83D\uDD11 Đăng nhập để mở gợi ý (Free 5 ván/ngày)";
+      this._mainMoveEl.textContent = "\uD83D\uDD11 Đăng nhập để mở gợi ý nước đi";
       this._mainMoveEl.removeAttribute("data-cat");
     } else if (gateCode === "DAILY_LIMIT_REACHED") {
-      this._mainMoveEl.textContent = "\uD83D\uDD12 Đã dùng hết 5/5 ván miễn phí hôm nay";
+      this._mainMoveEl.textContent = "\uD83D\uDD12 Đã hết lượt miễn phí hôm nay";
       this._mainMoveEl.setAttribute("data-cat", "PREMOVE");
     } else if (top1 && top1.move) {
       this._mainMoveEl.textContent = formatPrimaryMoveLine(top1);
@@ -8882,9 +8882,9 @@
     if (this._vipCelebrationUntil > Date.now()) {
       subParts.push("\uD83C\uDF89 Đã kích hoạt VIP thành công! Chơi không giới hạn");
     } else if (gateCode === "AUTH_REQUIRED") {
-      subParts.push("Đăng nhập Google hoặc DuckChess \u00B7 VIP chỉ 20.000đ/tháng");
+      subParts.push("Đăng nhập nhanh bằng Google hoặc tài khoản DuckChess");
     } else if (gateCode === "DAILY_LIMIT_REACHED") {
-      subParts.push("Hồi lại 5 ván lúc 00:00 \u00B7 Hoặc mở khóa VIP 20k/tháng ngay bên dưới");
+      subParts.push("Tự động hồi lượt lúc 00:00 \u00B7 Hoặc mở khóa VIP không giới hạn bên dưới");
     } else {
       if (isViewingHistory) {
         subParts.push("Đang xem lại nước cũ");
@@ -8954,7 +8954,9 @@
     }
 
     if (!aq.authenticated) {
-      this._quotaLeftEl.textContent = aq.loading ? "\u23F3 Đang xác thực..." : "\uD83C\uDF81 Free 5 ván/ngày";
+      this._quotaWrapEl.classList.remove("dc-hidden");
+      this._quotaBarEl.classList.remove("dc-hidden");
+      this._quotaLeftEl.textContent = aq.loading ? "\u23F3 Đang xác thực..." : "\uD83D\uDD11 Đăng nhập để đồng bộ";
       this._quotaLeftEl.removeAttribute("data-vip");
       this._quotaLeftEl.removeAttribute("data-low");
       this._quotaLeftEl.removeAttribute("data-empty");
@@ -8977,15 +8979,17 @@
     const codeStr = u.publicCode ? " \u00B7 " + u.publicCode : "";
     this._acctNameEl.textContent = nameStr + codeStr;
     this._acctSubEl.textContent = aq.isVip
-      ? "\uD83D\uDC51 Gói VIP đang hoạt động (còn " + aq.vipDaysLeft + " ngày)"
-      : "Đã dùng " + aq.gamesUsedToday + "/" + aq.dailyLimit + " ván miễn phí hôm nay";
+      ? "\uD83D\uDC51 Tài khoản VIP (còn " + aq.vipDaysLeft + " ngày)"
+      : "Tài khoản đã đồng bộ";
+
+    const isExhausted = !aq.isVip && (gateCode === "DAILY_LIMIT_REACHED" || Number(aq.gamesLeftToday || 0) <= 0 && !aq.loading && aq.dailyLimit > 0 && Number(aq.gamesUsedToday || 0) >= Number(aq.dailyLimit || 5) && gateCode === "DAILY_LIMIT_REACHED");
 
     if (aq.isVip) {
       this._quotaLeftEl.textContent = "\uD83D\uDC51 VIP Không giới hạn \u00B7 còn " + aq.vipDaysLeft + " ngày";
       this._quotaLeftEl.setAttribute("data-vip", "true");
       this._quotaLeftEl.removeAttribute("data-low");
       this._quotaLeftEl.removeAttribute("data-empty");
-      this._btnPrimaryQuota.textContent = "+ Gia hạn 20k";
+      this._btnPrimaryQuota.textContent = "+ Gia hạn VIP";
       this._btnPrimaryQuota.classList.add("gold");
       this._btnSecondaryQuota.classList.add("dc-hidden");
     } else {
@@ -8993,8 +8997,8 @@
       const limit = Number(aq.dailyLimit || 5);
       this._quotaLeftEl.textContent =
         left > 0
-          ? "\uD83C\uDF81 Free hôm nay: còn " + left + "/" + limit + " ván"
-          : "\uD83D\uDD12 Hết 5/5 ván Free hôm nay (hồi 00:00)";
+          ? "Còn " + left + "/" + limit + " ván"
+          : "\uD83D\uDD12 Hết 5/5 ván miễn phí hôm nay (hồi 00:00)";
       this._quotaLeftEl.removeAttribute("data-vip");
       if (left === 0) {
         this._quotaLeftEl.setAttribute("data-empty", "true");
@@ -9006,13 +9010,27 @@
         this._quotaLeftEl.removeAttribute("data-low");
         this._quotaLeftEl.removeAttribute("data-empty");
       }
-      this._btnPrimaryQuota.textContent = "\uD83D\uDC51 VIP 20k/tháng";
+      this._btnPrimaryQuota.textContent = "\uD83D\uDC51 Mở khóa VIP";
       this._btnPrimaryQuota.classList.add("gold");
       this._btnSecondaryQuota.classList.add("dc-hidden");
     }
 
-    // VietQR Upgrade Panel
+    // Hide the quota banner completely during normal play / VIP; ONLY show it when daily limit is reached!
+    if (isExhausted) {
+      this._quotaBarEl.classList.remove("dc-hidden");
+    } else {
+      this._quotaBarEl.classList.add("dc-hidden");
+    }
+
     const showPay = Boolean(aq.upgradeModalOpen);
+    const hasVisibleQuotaChild = isExhausted || Boolean(aq.errorText);
+    if (hasVisibleQuotaChild) {
+      this._quotaWrapEl.classList.remove("dc-hidden");
+    } else {
+      this._quotaWrapEl.classList.add("dc-hidden");
+    }
+
+    // VietQR Upgrade Panel
     if (!showPay) {
       this._payPanelEl.classList.add("dc-hidden");
       return;
