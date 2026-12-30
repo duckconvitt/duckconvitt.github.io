@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.7.6
+// @version      2.7.7
 // @description  Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
 // @match        https://chess.com/*
 // @match        https://lichess.org/*
 // @match        https://*.lichess.org/*
-// @require      https://duckconvitt.github.io/extension/duckchess-sf19-nnue.js
+// @require      https://duckconvitt.github.io/extension/duckchess-sf19-v277.js
 // @run-at       document-idle
 // @inject-into  content
 // @grant        GM_getValue
@@ -259,7 +259,7 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.7.6";
+  NS.VERSION = "2.7.7";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
   // Locked immutable production API origin (never overridden from untrusted page globals)
@@ -3710,32 +3710,18 @@
       "  try { self.postMessage('__duck_wasm_rejected__:' + reason); } catch (e) {}",
       "});",
       "if (typeof WebAssembly === 'object' && typeof WebAssembly.instantiate === 'function') {",
-      "  var __ORIG_INST_STREAM__ = typeof WebAssembly.instantiateStreaming === 'function'",
-      "    ? WebAssembly.instantiateStreaming.bind(WebAssembly)",
-      "    : null;",
       "  WebAssembly.instantiateStreaming = function(source, importObject) {",
-      "    return Promise.resolve(source).then(function(resp) {",
-      "      if (__ORIG_INST_STREAM__) {",
-      "        var clone = resp && typeof resp.clone === 'function' ? resp.clone() : null;",
-      "        return __ORIG_INST_STREAM__(resp, importObject).catch(function() {",
-      "          if (clone) {",
-      "            return clone.arrayBuffer().then(function(ab) { return WebAssembly.instantiate(ab, importObject); });",
-      "          }",
-      "          if (__PRELOADED_WASM__) {",
-      "            return WebAssembly.instantiate(__PRELOADED_WASM__.slice(0), importObject);",
-      "          }",
-      "          throw new Error('WASM streaming fallback unavailable');",
-      "        });",
-      "      }",
-      "      return resp.arrayBuffer().then(function(ab) { return WebAssembly.instantiate(ab, importObject); });",
-      "    });",
+      "    return Promise.resolve(source)",
+      "      .then(function(resp) { return resp.arrayBuffer(); })",
+      "      .then(function(ab) { return WebAssembly.instantiate(ab, importObject); });",
       "  };",
       "}",
       "var __ORIG_FETCH__ = self.fetch ? self.fetch.bind(self) : null;",
       "self.fetch = function(input, init) {",
       "  if (__PRELOADED_WASM__) {",
-      "    var copyBuf = __PRELOADED_WASM__.slice ? __PRELOADED_WASM__.slice(0) : __PRELOADED_WASM__;",
-      "    return Promise.resolve(new Response(copyBuf, {",
+      "    var handoffBuf = __PRELOADED_WASM__;",
+      "    __PRELOADED_WASM__ = null;",
+      "    return Promise.resolve(new Response(handoffBuf, {",
       "      status: 200,",
       "      statusText: 'OK',",
       "      headers: { 'Content-Type': 'application/wasm' }",
@@ -3843,7 +3829,114 @@
     };
   }
 
-  const LOCKED_ENGINE_REQUIRE_URL = "https://duckconvitt.github.io/extension/duckchess-sf19-nnue.js";
+  const LOCKED_ENGINE_REQUIRE_URL = "https://duckconvitt.github.io/extension/duckchess-sf19-v277.js";
+
+  function isIosOrMobileDevice() {
+    try {
+      if (typeof navigator !== "undefined") {
+        const ua = String(navigator.userAgent || "");
+        if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
+        // iPadOS Safari Desktop-class UA ("Macintosh" with multi-touch)
+        if (/Macintosh/i.test(ua) && Number(navigator.maxTouchPoints || 0) > 1) return true;
+      }
+      if (typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth > 0) {
+        if (window.innerWidth < 820) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /**
+   * Rewrites WASM Section id=5 (Memory Section) in-place to eliminate Emscripten's default
+   * `maxPages = 32768` (`2.0 GB`) virtual reservation, which triggers iOS Safari WebKit
+   * Wasm FastMemory Gigacage / Jetsam OOM kills (`"Đã có sự cố xảy ra liên tục"`) when
+   * Chess.com simultaneously runs its own Stockfish Bot WASM Worker on the same tab.
+   *
+   * - Mobile / iOS Safari: `initPages = 960` (`60 MB`), `maxPages = 1024` (`64 MB`) -> 32x lower virtual reservation!
+   * - Desktop browsers:    `initPages = 2048` (`128 MB`), `maxPages = 4096` (`256 MB`) -> 8x lower virtual reservation!
+   */
+  function capWasmMemoryBounds(rawBuffer, maxInitPages, maxAllowedPages) {
+    try {
+      const bytes = rawBuffer instanceof Uint8Array ? rawBuffer : new Uint8Array(rawBuffer);
+      if (
+        bytes.length < 32 ||
+        bytes[0] !== 0x00 ||
+        bytes[1] !== 0x61 ||
+        bytes[2] !== 0x73 ||
+        bytes[3] !== 0x6d
+      ) {
+        return bytes.buffer;
+      }
+      let off = 8;
+      const readULEB = () => {
+        let res = 0;
+        let shift = 0;
+        let b;
+        do {
+          b = bytes[off++];
+          res |= (b & 0x7f) << shift;
+          shift += 7;
+        } while (b & 0x80 && off < bytes.length);
+        return res >>> 0;
+      };
+      const encodeULEB = (val) => {
+        const out = [];
+        let v = val >>> 0;
+        do {
+          let b = v & 0x7f;
+          v >>>= 7;
+          if (v !== 0) b |= 0x80;
+          out.push(b);
+        } while (v !== 0);
+        return out;
+      };
+
+      while (off < bytes.length) {
+        const secStart = off;
+        const id = bytes[off++];
+        const secSize = readULEB();
+        const secEnd = off + secSize;
+        if (secEnd > bytes.length) break;
+
+        if (id === 5) {
+          const memCount = readULEB();
+          if (memCount === 1) {
+            const flags = readULEB();
+            const origInit = readULEB();
+            const origMax = flags & 1 ? readULEB() : 32768;
+            const nextInit = Math.min(origInit, maxInitPages);
+            const nextMax = Math.max(nextInit, Math.min(origMax, maxAllowedPages));
+
+            if (nextInit < origInit || nextMax < origMax || !(flags & 1)) {
+              const newPayload = [
+                ...encodeULEB(1),
+                ...encodeULEB(1),
+                ...encodeULEB(nextInit),
+                ...encodeULEB(nextMax)
+              ];
+              const newSizeBytes = encodeULEB(newPayload.length);
+              const out = new Uint8Array(
+                secStart + 1 + newSizeBytes.length + newPayload.length + (bytes.length - secEnd)
+              );
+              out.set(bytes.subarray(0, secStart + 1), 0);
+              let p = secStart + 1;
+              out.set(newSizeBytes, p);
+              p += newSizeBytes.length;
+              out.set(newPayload, p);
+              p += newPayload.length;
+              out.set(bytes.subarray(secEnd), p);
+              return out.buffer;
+            }
+          }
+          break;
+        }
+        off = secEnd;
+      }
+      return bytes.buffer;
+    } catch (_) {
+      return rawBuffer instanceof ArrayBuffer ? rawBuffer : rawBuffer.buffer;
+    }
+  }
 
   function extractChunkedBase64Field(jsSource, fieldName) {
     if (!jsSource || typeof jsSource !== "string") return "";
@@ -3919,12 +4012,7 @@
   }
 
   function isMobileViewport() {
-    try {
-      if (typeof window !== "undefined" && typeof window.innerWidth === "number" && window.innerWidth > 0) {
-        return window.innerWidth < 768;
-      }
-    } catch (_) {}
-    return false;
+    return isIosOrMobileDevice();
   }
 
   // ============================================================================
@@ -3951,6 +4039,10 @@
       this._activeJob = null;
       this._queuedJob = null;
       this._reqCounter = 0;
+    }
+
+    static isIosOrMobile() {
+      return isIosOrMobileDevice();
     }
 
     static eloToSkillLevel(elo) {
@@ -4020,6 +4112,10 @@
         return "fallback";
       }
 
+      const mobileCap = isIosOrMobileDevice();
+      const targetInitPages = mobileCap ? 960 : 2048;   // 60 MB on iOS/Mobile vs 128 MB on Desktop
+      const targetMaxPages = mobileCap ? 1024 : 4096;   // 64 MB cap on iOS/Mobile (no 2GB Gigacage!) vs 256 MB on Desktop
+
       // Tier 1: Extension URL Mode (MV3 Content Script / Firefox / Edge / Safari Web Extension)
       const extWasmJsUrl = getExtensionResourceUrl("engine/stockfish.wasm.js");
       const extWasmBinUrl = getExtensionResourceUrl("engine/stockfish.wasm");
@@ -4027,8 +4123,9 @@
         try {
           const [jsResp, wasmResp] = await Promise.all([fetch(extWasmJsUrl), fetch(extWasmBinUrl)]);
           if (jsResp.ok && wasmResp.ok) {
-            const [jsText, wasmBuf] = await Promise.all([jsResp.text(), wasmResp.arrayBuffer()]);
-            const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, wasmBuf, "wasm-ext");
+            const [jsText, rawWasmBuf] = await Promise.all([jsResp.text(), wasmResp.arrayBuffer()]);
+            const cappedBuf = capWasmMemoryBounds(rawWasmBuf, targetInitPages, targetMaxPages);
+            const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, cappedBuf, "wasm-ext");
             if (ok) return this._tier;
           }
         } catch (_) {}
@@ -4059,7 +4156,6 @@
           const wasmGzB64 = extractChunkedBase64Field(fetchedPayload, "wasmGzB64");
           if (wasmJsGzB64 && wasmGzB64) {
             embedded = { wasmJsGzB64, wasmGzB64 };
-            NS.EMBEDDED_ENGINE = embedded;
           }
         }
       }
@@ -4072,11 +4168,19 @@
         hasWebAssemblySupport()
       ) {
         try {
-          const [jsText, wasmBuf] = await Promise.all([
+          let [jsText, rawWasmBuf] = await Promise.all([
             gunzipBase64(embedded.wasmJsGzB64, true),
             gunzipBase64(embedded.wasmGzB64, false)
           ]);
-          const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, wasmBuf, "wasm-embedded");
+          // On iOS/Mobile Safari, immediately release ~3.4 MB UTF-16 Base64 strings from main-thread heap!
+          embedded = null;
+          if (mobileCap) {
+            NS.EMBEDDED_ENGINE = null;
+          }
+          const cappedBuf = capWasmMemoryBounds(rawWasmBuf, targetInitPages, targetMaxPages);
+          rawWasmBuf = null;
+          const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, cappedBuf, "wasm-embedded");
+          jsText = "";
           if (ok) return this._tier;
         } catch (_) {}
       }
@@ -4134,7 +4238,7 @@
           w = new Worker(blobUrl);
           this._worker = w;
 
-          const hashMb = isMobileViewport() ? 32 : 64;
+          const hashMb = isIosOrMobileDevice() ? 8 : 64;
           let sawUciOk = false;
           w.onmessage = (ev) => {
             const raw = typeof ev.data === "string" ? ev.data : String(ev.data || "");
@@ -4169,8 +4273,8 @@
 
           w.onmessageerror = () => finish(false);
 
-          const transferBuf = wasmArrayBuffer.slice(0);
-          w.postMessage({ __duck_wasm__: transferBuf }, [transferBuf]);
+          // Zero-copy transfer of wasmArrayBuffer directly into Worker (avoids +1.85 MB slice copy on iOS)
+          w.postMessage({ __duck_wasm__: wasmArrayBuffer }, [wasmArrayBuffer]);
           w.postMessage("uci");
         } catch (_) {
           finish(false);
@@ -4535,11 +4639,20 @@
         return this._decorateWithOpeningBook(pos, cached, openingKey, multiPv);
       }
 
-      // Trigger background worker boot on first call without blocking instant response
+      // Trigger background worker boot on first call without blocking instant response.
+      // On iOS/Mobile during active Chess.com Bot startup, yield 850ms first so Chess.com's own Bot WASM JIT
+      // finishes its compiler scratch allocation before our Worker compiles WASM (prevents dual-JIT RAM spike!).
       if (!this._workerReady && !this._workerPermanentlyFailed) {
-        this.init();
-        if (opts.waitForWorker && this._bootPromise) {
-          await this._bootPromise;
+        if (opts.waitForWorker) {
+          this.init();
+          if (this._bootPromise) await this._bootPromise;
+        } else if (isIosOrMobileDevice() && !this._bootPromise && !this._deferredBootTimer) {
+          this._deferredBootTimer = setTimeout(() => {
+            this._deferredBootTimer = null;
+            this.init();
+          }, 850);
+        } else if (!isIosOrMobileDevice()) {
+          this.init();
         }
       }
 
@@ -10297,13 +10410,23 @@
         this.authQuota.init();
       }
 
-      // Warm up Stockfish WASM worker immediately in background; as soon as WASM is ready,
-      // automatically upgrade any initial 25ms tactical preview to full Stockfish WASM depth!
-      this.engine.init().then((tier) => {
+      // Warm up Stockfish WASM worker; on iOS/Mobile stagger compilation by 850ms so our JSC WASM JIT
+      // never collides simultaneously with Chess.com's own Bot WASM initialization peak!
+      this._onEngineReadyUpgrade = (tier) => {
         if (tier && tier !== "fallback" && (!this._lastAnalysis || this._lastAnalysis.tier === "fallback")) {
           this.forceSync();
         }
-      }).catch(() => {});
+      };
+      this._mobileEngineWarmupTimer = null;
+      const isMobileRuntime =
+        NS.EngineService && typeof NS.EngineService.isIosOrMobile === "function"
+          ? NS.EngineService.isIosOrMobile()
+          : false;
+      if (!isMobileRuntime) {
+        this.engine.init().then(this._onEngineReadyUpgrade).catch(() => {});
+      } else {
+        this._scheduleMobileEngineWarmup(850);
+      }
 
       this._installObservers();
       this._installExtensionMessageBridge();
@@ -10312,14 +10435,43 @@
       this._scheduleScan(20);
     }
 
+    _scheduleMobileEngineWarmup(delayMs) {
+      if (this.engine.getActiveTier() !== "fallback" || this._mobileEngineWarmupTimer) return;
+      this._mobileEngineWarmupTimer = window.setTimeout(() => {
+        this._mobileEngineWarmupTimer = null;
+        if (this._activeBoardEl && this._activeBoardEl.isConnected) {
+          this.engine.init().then(this._onEngineReadyUpgrade).catch(() => {});
+        }
+      }, Math.max(300, Number(delayMs) || 850));
+    }
+
     _installObservers() {
       const hostEl = this.hud && this.hud.hostEl;
 
       this._mutationObserver = new MutationObserver((mutations) => {
+        const activeBoard =
+          this._activeBoardEl && this._activeBoardEl.isConnected ? this._activeBoardEl : null;
         for (let i = 0; i < mutations.length; i++) {
-          const target = mutations[i].target;
+          const mut = mutations[i];
+          const target = mut && mut.target;
+          if (!target) continue;
           if (hostEl && (target === hostEl || hostEl.contains(target))) {
             continue;
+          }
+          // When a board is already locked, ignore off-board attribute noise (60fps clock progress bars, bot avatars, ads)
+          if (activeBoard && mut.type === "attributes") {
+            const insideBoard = target === activeBoard || activeBoard.contains(target);
+            if (!insideBoard) {
+              const relevantUi =
+                target.nodeType === 1 &&
+                typeof target.closest === "function" &&
+                Boolean(
+                  target.closest(
+                    "wc-simple-move-list, vertical-move-list, .move-list, .tview2, l4x, .clock-player-turn"
+                  )
+                );
+              if (!relevantUi) continue;
+            }
           }
           this._scheduleScan(60);
           return;
@@ -10521,6 +10673,13 @@
 
       this._lastSnapshot = snapshot;
       this._bindBoardResizeObserver(snapshot.boardEl);
+      if (
+        NS.EngineService &&
+        typeof NS.EngineService.isIosOrMobile === "function" &&
+        NS.EngineService.isIosOrMobile()
+      ) {
+        this._scheduleMobileEngineWarmup(850);
+      }
 
       // While user is dragging a piece, temporarily hide arrows so the board stays crystal clear
       if (snapshot.isDragging) {
