@@ -273,7 +273,7 @@
       align-items: flex-start;
       justify-content: center;
       gap: 28px;
-      padding: 6px 4px 18px;
+      padding: 10px 4px 18px;
     }
 
     /* Minimalist Logo Tile + Custom Hover Tooltip */
@@ -305,72 +305,72 @@
       transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease, color 0.2s ease;
     }
 
-    /* Subtle animated corner star on Extension tile */
+    /* Prominent rounded golden star perched on top-right corner of Extension tile */
     .ext-star {
       position: absolute;
-      top: 5px;
-      right: 5px;
-      width: 13px;
-      height: 13px;
+      top: -13px;
+      right: -12px;
+      width: 30px;
+      height: 30px;
+      z-index: 3;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      color: #ffd84d;
       pointer-events: none;
-      filter: drop-shadow(0 1px 3px rgba(242, 182, 39, 0.55));
-      animation: extStarPulse 2.8s ease-in-out infinite;
+      transform-origin: 50% 54%;
+      animation: extStarPulse 2.6s ease-in-out infinite;
     }
 
     .ext-star svg {
       width: 100%;
       height: 100%;
       display: block;
-      fill: currentColor;
+      overflow: visible;
     }
 
     @keyframes extStarPulse {
       0%, 100% {
-        transform: scale(0.92) rotate(0deg);
-        opacity: 0.84;
-        filter: drop-shadow(0 1px 2px rgba(242, 182, 39, 0.4));
+        transform: scale(0.95) rotate(7deg);
+        filter:
+          drop-shadow(0 2px 4px rgba(0, 0, 0, 0.30))
+          drop-shadow(0 0 4px rgba(255, 226, 52, 0.32));
       }
       50% {
-        transform: scale(1.12) rotate(8deg);
-        opacity: 1;
-        filter: drop-shadow(0 0 6px rgba(255, 216, 77, 0.85));
+        transform: scale(1.08) rotate(14deg);
+        filter:
+          drop-shadow(0 3px 6px rgba(0, 0, 0, 0.34))
+          drop-shadow(0 0 10px rgba(255, 232, 64, 0.80));
       }
     }
 
     @media (prefers-reduced-motion: reduce) {
       .ext-star {
         animation: none;
+        transform: rotate(9deg);
+        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.30));
       }
     }
 
-    /* Compact sub-caption below Extension tile */
+    /* Clean floating "All Device" label below Extension tile */
     .tile-caption {
       margin-top: 12px;
-      padding: 2px 9px;
-      border-radius: 999px;
-      background: rgba(14, 49, 36, 0.92);
-      backdrop-filter: blur(5px);
-      border: 1.2px solid rgba(255, 255, 255, 0.9);
-      box-shadow:
-        0 2px 0 #f2b627,
-        0 5px 12px rgba(0, 0, 0, 0.22);
-      color: #fff8db;
-      font-size: 11px;
+      color: #ffffff;
+      font-size: 13.5px;
       font-weight: 600;
-      letter-spacing: 0.25px;
+      letter-spacing: 0.15px;
       line-height: 1.25;
       text-decoration: none;
       white-space: nowrap;
       user-select: none;
-      transition: transform 0.14s ease, background 0.14s ease;
+      text-shadow:
+        0 1.5px 3px rgba(9, 30, 21, 0.92),
+        0 0 10px rgba(9, 30, 21, 0.58);
+      transition: transform 0.14s ease, color 0.14s ease;
     }
 
-    .tile-caption:hover {
-      background: rgba(12, 50, 54, 0.96);
+    .tile-caption:hover,
+    .tile-ext:hover ~ .tile-caption {
+      color: #fff3a1;
       transform: translateY(-1px);
     }
 
@@ -557,16 +557,15 @@
       }
 
       .ext-star {
-        top: 4.5px;
-        right: 4.5px;
-        width: 11.5px;
-        height: 11.5px;
+        top: -11px;
+        right: -10px;
+        width: 26px;
+        height: 26px;
       }
 
       .tile-caption {
         margin-top: 11px;
-        font-size: 10.5px;
-        padding: 2px 8px;
+        font-size: 12.5px;
       }
 
       /* Prevent edge tooltip clipping on narrow mobile viewports */
@@ -698,7 +697,7 @@
 
           <!-- 3. Universal Browser Extension Minimalist Logo (White idle -> Lime-Teal on hover) -->
           <div class="logo-tile-wrap">
-            <a class="logo-tile tile-ext beacons-surface" href="extension/" aria-label="Dành cho Trình duyệt — alldevice (iPhone / Android / PC)">
+            <a class="logo-tile tile-ext beacons-surface" href="extension/" aria-label="Dành cho Trình duyệt — All Device (iPhone / Android / PC)">
               <svg viewBox="0 0 36 36" aria-hidden="true">
                 <defs>
                   <linearGradient id="extBrand" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
@@ -711,12 +710,25 @@
               </svg>
               <span class="ext-star" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
-                  <path d="M12 2.4l2.72 5.78 6.35.84-4.64 4.42 1.16 6.31L12 16.68l-5.59 3.07 1.16-6.31L2.93 9.02l6.35-.84L12 2.4z" />
+                  <defs>
+                    <linearGradient id="extCornerStar" x1="20%" y1="10%" x2="85%" y2="92%">
+                      <stop offset="0%" stop-color="#FFF24C" />
+                      <stop offset="55%" stop-color="#FFE01B" />
+                      <stop offset="100%" stop-color="#F5B400" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M12 2.6l2.68 5.43 5.99.87-4.33 4.22 1.02 5.97L12 16.27l-5.36 2.82 1.02-5.97-4.33-4.22 5.99-.87L12 2.6z"
+                    fill="url(#extCornerStar)"
+                    stroke="url(#extCornerStar)"
+                    stroke-width="2.1"
+                    stroke-linejoin="round"
+                  />
                 </svg>
               </span>
             </a>
             <span class="logo-tooltip" role="tooltip">Dành cho Trình duyệt (iPhone / Android / PC)</span>
-            <a class="tile-caption" href="extension/">alldevice</a>
+            <a class="tile-caption" href="extension/">All Device</a>
           </div>
 
           <!-- 4. Web AI Analysis Minimalist Logo (White idle -> Violet-Cyan & Gold Sparkle on hover) -->
