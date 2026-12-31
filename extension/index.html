@@ -13,6 +13,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     html:not(.frame-safe) body { display: none !important; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0c130f; }
+    ::-webkit-scrollbar-thumb { background: rgba(163, 214, 92, 0.28); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(217, 255, 72, 0.48); }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       min-height: 100vh;
@@ -51,38 +55,43 @@
     .lang-switch {
       display: inline-flex;
       align-items: center;
-      gap: 2px;
-      background: rgba(14, 24, 18, 0.92);
+      gap: 4px;
+      background: rgba(14, 24, 18, 0.94);
       border: 1px solid rgba(163, 214, 92, 0.34);
-      border-radius: 999px;
+      border-radius: 11px;
       padding: 3px;
     }
     .lang-opt {
-      border: none;
+      border: 1.5px solid transparent;
       background: transparent;
-      color: #a8baa1;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      padding: 4px 10px;
-      border-radius: 999px;
+      padding: 4px 6px;
+      border-radius: 8px;
       cursor: pointer;
-      transition: background 0.18s ease, color 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.52;
+      filter: saturate(0.82);
+      transition: opacity 0.18s ease, transform 0.16s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
     }
     .lang-opt:hover:not(.active) {
-      color: #eef5eb;
+      opacity: 0.9;
+      filter: saturate(1);
+      transform: translateY(-0.5px);
     }
     .lang-opt.active {
-      background: #d9ff48;
-      color: #10180d;
-      box-shadow: 0 2px 8px rgba(217, 255, 72, 0.25);
+      opacity: 1;
+      filter: saturate(1.06);
+      background: rgba(217, 255, 72, 0.16);
+      border-color: #d9ff48;
+      box-shadow: 0 0 10px rgba(217, 255, 72, 0.26);
     }
-    .lang-sep {
-      color: rgba(168, 186, 161, 0.35);
-      font-size: 11px;
-      user-select: none;
-      padding: 0 1px;
+    .flag-svg {
+      width: 26px;
+      height: 17.5px;
+      display: block;
+      border-radius: 3.5px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     }
 
     /* Minimal Centered Brand Header */
@@ -507,10 +516,36 @@
   <main class="wrap">
     <div class="top-bar">
       <a class="back-link" href="../" data-i18n="back_home">← Trang chủ</a>
-      <div class="lang-switch" id="lang-toggle-btn" role="group" aria-label="Language">
-        <button class="lang-opt" type="button" data-set-lang="en" aria-pressed="false">EN</button>
-        <span class="lang-sep" aria-hidden="true">|</span>
-        <button class="lang-opt active" type="button" data-set-lang="vi" aria-pressed="true">VI</button>
+      <div class="lang-switch" id="lang-toggle-btn" role="group" aria-label="Chọn ngôn ngữ / Select language">
+        <button class="lang-opt active" type="button" data-set-lang="vi" aria-pressed="true" aria-label="Tiếng Việt" title="Tiếng Việt">
+          <svg class="flag-svg" viewBox="0 0 30 20" aria-hidden="true">
+            <rect width="30" height="20" rx="2.5" fill="#DA251D" />
+            <polygon points="15,4.0 16.35,8.15 20.71,8.15 17.18,10.71 18.53,14.85 15,12.29 11.47,14.85 12.82,10.71 9.29,8.15 13.65,8.15" fill="#FFFF00" />
+          </svg>
+        </button>
+        <button class="lang-opt" type="button" data-set-lang="en" aria-pressed="false" aria-label="English (US)" title="English (US)">
+          <svg class="flag-svg" viewBox="0 0 30 20" aria-hidden="true">
+            <clipPath id="usFlagClip"><rect width="30" height="20" rx="2.5" /></clipPath>
+            <g clip-path="url(#usFlagClip)">
+              <rect width="30" height="20" fill="#FFFFFF" />
+              <rect y="0" width="30" height="1.54" fill="#B22234" />
+              <rect y="3.08" width="30" height="1.54" fill="#B22234" />
+              <rect y="6.15" width="30" height="1.54" fill="#B22234" />
+              <rect y="9.23" width="30" height="1.54" fill="#B22234" />
+              <rect y="12.31" width="30" height="1.54" fill="#B22234" />
+              <rect y="15.38" width="30" height="1.54" fill="#B22234" />
+              <rect y="18.46" width="30" height="1.54" fill="#B22234" />
+              <rect width="13.2" height="10.77" fill="#3C3B6E" />
+              <g fill="#FFFFFF">
+                <circle cx="2.2" cy="1.9" r="0.62" /><circle cx="4.9" cy="1.9" r="0.62" /><circle cx="7.6" cy="1.9" r="0.62" /><circle cx="10.3" cy="1.9" r="0.62" />
+                <circle cx="3.55" cy="3.65" r="0.62" /><circle cx="6.25" cy="3.65" r="0.62" /><circle cx="8.95" cy="3.65" r="0.62" />
+                <circle cx="2.2" cy="5.4" r="0.62" /><circle cx="4.9" cy="5.4" r="0.62" /><circle cx="7.6" cy="5.4" r="0.62" /><circle cx="10.3" cy="5.4" r="0.62" />
+                <circle cx="3.55" cy="7.15" r="0.62" /><circle cx="6.25" cy="7.15" r="0.62" /><circle cx="8.95" cy="7.15" r="0.62" />
+                <circle cx="2.2" cy="8.9" r="0.62" /><circle cx="4.9" cy="8.9" r="0.62" /><circle cx="7.6" cy="8.9" r="0.62" /><circle cx="10.3" cy="8.9" r="0.62" />
+              </g>
+            </g>
+          </svg>
+        </button>
       </div>
     </div>
 

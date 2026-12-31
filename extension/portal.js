@@ -12,7 +12,7 @@
     return;
   }
 
-  const LANG_STORAGE_KEY = "dc_portal_lang";
+  const LANG_STORAGE_KEY = "dc_portal_lang_v2";
   const I18N = {
     vi: {
       meta_desc: "Cài đặt duckchess extension cho iOS, PC / Mac và Android.",
@@ -103,7 +103,7 @@
     android: document.getElementById("panel-android")
   };
 
-  let currentLang = "en";
+  let currentLang = "vi";
   let activeKey = "";
   let heightTimer = null;
 
@@ -137,6 +137,10 @@
 
   function detectInitialLanguage() {
     try {
+      localStorage.removeItem("dc_portal_lang");
+    } catch (_) {}
+
+    try {
       const params = new URLSearchParams(window.location.search || "");
       const qLang = (params.get("lang") || "").trim().toLowerCase();
       if (qLang === "vi" || qLang === "en") {
@@ -151,12 +155,8 @@
       }
     } catch (_) {}
 
-    const navLang = String(
-      (navigator.languages && navigator.languages[0]) || navigator.language || ""
-    )
-      .trim()
-      .toLowerCase();
-    return navLang.indexOf("vi") === 0 ? "vi" : "en";
+    // Always default to Vietnamese unless user explicitly clicked US flag or opened ?lang=en
+    return "vi";
   }
 
   function applyLanguage(nextLang, persist) {
