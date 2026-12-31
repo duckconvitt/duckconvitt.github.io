@@ -1,8 +1,10 @@
 // ==UserScript==
-// @name         duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
+// @name         duckchess — AI Chess Opening & Tactics Trainer (iOS / Android / PC)
+// @name:vi      duckchess — Trợ Lý Phân Tích & Học Khai Cuộc Cờ Vua AI (iOS / Android / PC)
 // @namespace    https://duckconvitt.github.io/
-// @version      2.7.7
-// @description  Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
+// @version      2.8.0
+// @description  Real-time Stockfish 19 NNUE move trainer on Chess.com & Lichess (47 Openings, Brilliant !!, Eval Bar, Premove) — runs smoothly on iPhone Safari, Android, Mac & Windows!
+// @description:vi Gợi ý nước đi Stockfish 19 NNUE trực tiếp trên bàn cờ Chess.com & Lichess (47 Khai cuộc, Thiên tài !!, Thanh Eval, Premove) — chạy mượt trên Safari iPhone, Android, Mac & Windows!
 // @author       Duc Hoang (duckconvitt)
 // @match        https://*.chess.com/*
 // @match        https://chess.com/*
@@ -25,6 +27,18 @@
 // ==/UserScript==
 
 /* ============================================================================
+ *  HOW TO FINISH INSTALLING ON iPHONE / iPAD (SAFARI BROWSER — 2 TAPS):
+ *
+ *  Seeing this source code page in Safari is 100% NORMAL!
+ *  Just do 2 quick taps right on this screen to finish:
+ *
+ *  1. Tap the [ ≡ ] icon (or AA / puzzle icon) on the LEFT of duckconvitt.github.io
+ *     in Safari's address bar at the bottom of your screen.
+ *  2. Tap "Userscripts" -> tap "Always Allow" (if prompted) -> tap
+ *     "Tap to install" -> tap "Install". DONE!
+ *
+ *  Once installed, open https://www.chess.com or https://lichess.org and play!
+ * ----------------------------------------------------------------------------
  *  HƯỚNG DẪN HOÀN TẤT CÀI ĐẶT TRÊN iPHONE / iPAD (TRÌNH DUYỆT SAFARI):
  *
  *  Safari hiển thị trang mã nguồn này là HOÀN TOÀN BÌNH THƯỜNG!
@@ -259,7 +273,7 @@
 
   const NS = (root.DuckChess = root.DuckChess || {});
 
-  NS.VERSION = "2.7.7";
+  NS.VERSION = "2.8.0";
   NS.STORAGE_KEY = "duckchess_universal_settings_v25";
   NS.AUTH_STORAGE_KEY = "duckchess_ext_auth_v1";
   // Locked immutable production API origin (never overridden from untrusted page globals)
@@ -269,6 +283,7 @@
     FREE_DAILY_LIMIT: 5,
     CONSUME_MIN_PLY: 4,
     VIP_PRICE_VND: 20000,
+    VIP_PRICE_USD_DISPLAY: "$3.99",
     VIP_DURATION_DAYS: 30,
     POLL_INTERVAL_MS: 3000
   });
@@ -321,6 +336,7 @@
     showPremove: true,
     arrowOpacity: 88,             // 25..100 (%)
     multiPv: 3,                   // 1..3 arrows
+    lang: "auto",                 // "auto" | "vi" | "en"
     collapsed: false,
     hudPos: null                  // { xRatio: number, yPx: number } | null
   });
@@ -355,6 +371,7 @@
       src.speedMode === "fast" || src.speedMode === "slow" || src.speedMode === "normal"
         ? src.speedMode
         : "normal";
+    const lang = src.lang === "vi" || src.lang === "en" ? src.lang : "auto";
     return {
       enabled: src.enabled !== undefined ? Boolean(src.enabled) : true,
       elo: clampInt(src.elo, 800, 3200, 2600),
@@ -367,6 +384,7 @@
       showPremove: src.showPremove !== undefined ? Boolean(src.showPremove) : true,
       arrowOpacity: clampInt(src.arrowOpacity, 25, 100, 88),
       multiPv: clampInt(src.multiPv, 1, 3, 3),
+      lang: lang,
       collapsed: Boolean(src.collapsed),
       hudPos: sanitizeHudPos(src.hudPos)
     };
@@ -544,6 +562,292 @@
     const clean = NS.sanitizeSettings(Object.assign({}, NS.DEFAULT_SETTINGS, nextSettings || {}));
     NS.writePersistedString(NS.STORAGE_KEY, JSON.stringify(clean));
     return clean;
+  };
+})(typeof globalThis !== "undefined" ? globalThis : window);
+
+/* ==================== i18n.js ==================== */
+/**
+ * DuckChess Universal Browser Extension & iOS Safari Userscript
+ * Stage 2 Locked Bilingual i18n Dictionary & Language Resolver (`vi` / `en`, v2.8.0)
+ *
+ * Behavior:
+ * - `lang = "auto"` resolves `"vi"` if the user's browser primary language is Vietnamese (`vi*`),
+ *   otherwise defaults cleanly to `"en"` for all international users.
+ * - Users (and creators recording English content from Vietnam) can toggle `VI | EN` in 1 click.
+ */
+(function (root) {
+  "use strict";
+
+  const NS = (root.DuckChess = root.DuckChess || {});
+
+  NS.detectBrowserLang = function detectBrowserLang() {
+    try {
+      if (typeof navigator !== "undefined" && navigator) {
+        const list = Array.isArray(navigator.languages) && navigator.languages.length > 0
+          ? navigator.languages
+          : [navigator.language || navigator.userLanguage || ""];
+        const primary = String(list[0] || "").trim().toLowerCase();
+        if (primary.startsWith("vi")) return "vi";
+      }
+    } catch (_) {}
+    return "en";
+  };
+
+  NS.resolveLang = function resolveLang(langSetting) {
+    if (langSetting === "vi" || langSetting === "en") return langSetting;
+    return NS.detectBrowserLang();
+  };
+
+  const DICT = {
+    vi: {
+      sideWhite: "Trắng",
+      sideBlack: "Đen",
+      toggleArrowsShow: "Hiện mũi tên gợi ý (Alt+A)",
+      toggleArrowsHide: "Ẩn mũi tên gợi ý (Alt+A)",
+      resyncTitle: "Đồng bộ lại bàn cờ (Alt+R)",
+      settingsTitle: "Mở/đóng bảng cài đặt",
+      collapseTitle: "Thu gọn thành bong bóng (Alt+H)",
+      langSwitchTitle: "Chuyển ngôn ngữ Giao diện (VI / EN)",
+
+      statusSyncingSession: "Đang đồng bộ phiên...",
+      statusSyncingAccount: "Đang đồng bộ tài khoản DuckChess...",
+      statusAuthRequired: "Đăng nhập để mở gợi ý",
+      statusAuthSub: "Hỗ trợ Đăng nhập Google & Tài khoản DuckChess",
+      statusLimitReached: "Đã hết lượt miễn phí hôm nay",
+      statusLimitSub: "Tự động hồi lượt lúc 00:00 · Hoặc mở khóa VIP không giới hạn",
+      statusPausedArrows: "Đã tạm ẩn mũi tên (Alt+A để bật lại)",
+      statusWaitingBoard: "Đang tìm bàn cờ...",
+      statusOpenBoardHint: "Mở ván cờ trên Chess.com hoặc Lichess",
+      statusReviewMode: "Đang xem lại nước cũ · Tạm ẩn mũi tên",
+      statusWaitingOpponent: "Chờ đối thủ đi...",
+      statusCalculating: "Đang tính nước tối ưu...",
+      statusAnalyzing: "Đang phân tích bàn cờ...",
+      statusEngineBooting: "Đang khởi động Stockfish...",
+      statusReady: "Đang theo dõi bàn cờ",
+      statusEloMax: "ELO Tối đa",
+      statusAutoSync: "Tự động đồng bộ",
+
+      authCardTitle: "Đăng nhập để bật gợi ý nước đi",
+      authCardDesc: "Đồng bộ nhanh bằng Google (1 chạm) hoặc tài khoản DuckChess của bạn.",
+      authGoogleBtn: "Đăng nhập Google / DuckChess",
+      authTokenToggle: "Safari chặn cửa sổ? Nhập mã đăng nhập",
+      authTokenPlaceholder: "Dán mã phiên đăng nhập 64 ký tự...",
+      authTokenApply: "Áp dụng",
+
+      quotaVipBadge: "VIP Không giới hạn · Còn {days} ngày",
+      quotaVipUpgradeMore: "Gia hạn",
+      quotaFreeLeft: "Miễn phí hôm nay: Còn {left}/{limit} ván",
+      quotaFreeExhausted: "Hết {limit}/{limit} ván miễn phí hôm nay (hồi 00:00)",
+      quotaUnlockVipBtn: "Mở khóa VIP",
+
+      payVipTitleLimit: "Đã hết {limit}/{limit} ván miễn phí hôm nay",
+      payVipTitleNormal: "Mở khóa DuckChess VIP Không giới hạn",
+      payVipDescVn: "Hồi lại {limit} ván lúc 00:00 giờ VN — hoặc quét VietQR 20.000đ chơi không giới hạn suốt 30 ngày!",
+      payVipDescIntl: "Free quota resets at 00:00 UTC+7 — hoặc mở khóa VIP Không giới hạn 30 ngày qua Apple Pay / Thẻ Quốc tế ($3.99/tháng)!",
+      payMethodTabVn: "VietQR (20.000đ)",
+      payMethodTabIntl: "Apple Pay / Thẻ ($3.99)",
+      payRowAmount: "Số tiền:",
+      payAmountVn: "20.000đ / 30 ngày",
+      payRowAccount: "Tài khoản:",
+      payRowMemo: "Nội dung CK:",
+      payCopyBtn: "Sao chép",
+      payCopiedBtn: "Đã chép!",
+      payAutoWaitVn: "Đang chờ nhận tiền tự động (mở khóa ngay trên bàn cờ)...",
+      payCheckNowVn: "↻ Đã chuyển khoản? Kiểm tra ngay",
+      payCheckingBtn: "Đang kiểm tra...",
+      payLaterBtn: "Để sau",
+      payUnconfiguredVn: "Chủ sở hữu đang cập nhật tài khoản VietQR. Vui lòng thử lại sau ít phút.",
+      payIntlBadges: "Apple Pay · Google Pay · Visa / Mastercard",
+      payIntlPriceLine: "$3.99 / tháng · Mở khóa tức thì trên mọi thiết bị",
+      payIntlPerks: "Không giới hạn số ván · Stockfish 19 NNUE tối đa · 47 Khai cuộc · Tự động kích hoạt ngay sau khi thanh toán",
+      payIntlCheckoutBtn: "Thanh toán $3.99 — Apple Pay / Thẻ",
+      payIntlOpeningBtn: "Đang mở trang thanh toán...",
+      payIntlWaitHint: "Sau khi thanh toán xong, bàn cờ này sẽ tự động mở khóa VIP trong vài giây!",
+      payIntlCheckBtn: "↻ Đã thanh toán? Kiểm tra VIP ngay",
+
+      groupEngine: "Cấu hình Engine",
+      speedLabel: "Tốc độ đi cờ",
+      speedFast: "Nhanh",
+      speedNormal: "Bình thường",
+      speedSlow: "Chậm",
+      speedFastHint: "Phù hợp với Siêu chớp",
+      speedNormalHint: "Phù hợp với Cờ chớp",
+      speedSlowHint: "Phù hợp với Cờ tiêu chuẩn",
+      speedFastTip: "Nhanh (~70ms · độ sâu 9) — Phản hồi tức thì, phù hợp với Siêu chớp (Bullet)",
+      speedNormalTip: "Bình thường (~280ms · độ sâu 13) — Tính toán kỹ hơn, phù hợp với Cờ chớp (Blitz)",
+      speedSlowTip: "Chậm (~900ms · độ sâu 17) — Tính toán sâu chuẩn Đại kiện tướng, phù hợp với Cờ tiêu chuẩn",
+
+      eloTitle: "Sức mạnh Engine (ELO)",
+      eloMaxVal: "3200 · Tối đa",
+      sideModeLabel: "Chế độ gợi ý",
+      sideModeMine: "Theo phe mình",
+      sideModeBoth: "Cả 2 bên",
+
+      groupOpening: "Tủ sách Khai cuộc",
+      openingSearchPlaceholder: "Tìm khai cuộc: London, Alien, Sicilian...",
+      openingAutoDefault: "Mặc định (Tự do / Theo Engine)",
+
+      groupDisplay: "Hiển thị trên bàn cờ",
+      chipArrows: "Mũi tên",
+      chipEval: "Thanh Eval",
+      chipPremove: "Gợi ý Premove",
+      opacityLabel: "Độ đậm mũi tên",
+
+      acctGuestName: "Chưa đăng nhập",
+      acctGuestSub: "Đăng nhập để mở khóa gợi ý trên bàn cờ",
+      acctSignInBtn: "Đăng nhập",
+      acctSignOutBtn: "Đăng xuất",
+      acctVipSub: "VIP hiệu lực còn {days} ngày",
+      acctFreeSub: "Còn {left}/{limit} ván miễn phí hôm nay",
+      shortcutsFooter: "Alt+A: Ẩn mũi tên · Alt+H: Thu gọn · Alt+R: Đồng bộ",
+
+      catBook: "Khai cuộc",
+      catBrilliant: "Thiên tài !!",
+      catBest: "Tốt nhất",
+      catGood: "Nước tốt",
+      catPremove: "Premove",
+
+      pieceK: "Vua",
+      pieceQ: "Hậu",
+      pieceR: "Xe",
+      pieceB: "Tượng",
+      pieceN: "Mã",
+      pieceP: "Tốt",
+      castleKing: "Nhập thành ngắn (O-O)",
+      castleQueen: "Nhập thành dài (O-O-O)"
+    },
+
+    en: {
+      sideWhite: "White",
+      sideBlack: "Black",
+      toggleArrowsShow: "Show move arrows (Alt+A)",
+      toggleArrowsHide: "Hide move arrows (Alt+A)",
+      resyncTitle: "Resync board (Alt+R)",
+      settingsTitle: "Toggle settings panel",
+      collapseTitle: "Minimize to floating badge (Alt+H)",
+      langSwitchTitle: "Switch UI Language (EN / VI)",
+
+      statusSyncingSession: "Syncing session...",
+      statusSyncingAccount: "Syncing your DuckChess account...",
+      statusAuthRequired: "Sign in to unlock hints",
+      statusAuthSub: "1-click Google Sign-In & DuckChess Account",
+      statusLimitReached: "Daily free limit reached",
+      statusLimitSub: "Resets daily · Or unlock unlimited VIP access",
+      statusPausedArrows: "Arrows paused (press Alt+A to resume)",
+      statusWaitingBoard: "Waiting for chessboard...",
+      statusOpenBoardHint: "Open a game on Chess.com or Lichess",
+      statusReviewMode: "Reviewing past move · Arrows paused",
+      statusWaitingOpponent: "Waiting for opponent...",
+      statusCalculating: "Calculating best move...",
+      statusAnalyzing: "Analyzing position...",
+      statusEngineBooting: "Booting Stockfish NNUE...",
+      statusReady: "Live board connected",
+      statusEloMax: "Max ELO",
+      statusAutoSync: "Auto-sync active",
+
+      authCardTitle: "Sign in to activate AI move trainer",
+      authCardDesc: "Connect in 1 click with Google or your DuckChess account (5 free games every day).",
+      authGoogleBtn: "Continue with Google / DuckChess",
+      authTokenToggle: "Safari popup blocked? Paste login code",
+      authTokenPlaceholder: "Paste 64-character session code...",
+      authTokenApply: "Connect",
+
+      quotaVipBadge: "VIP Unlimited · {days}d left",
+      quotaVipUpgradeMore: "Manage",
+      quotaFreeLeft: "Free today: {left}/{limit} games left",
+      quotaFreeExhausted: "{limit}/{limit} free games used today",
+      quotaUnlockVipBtn: "Unlock VIP",
+
+      payVipTitleLimit: "You've used {limit}/{limit} free games today",
+      payVipTitleNormal: "Unlock DuckChess VIP Unlimited",
+      payVipDescVn: "Free games reset daily — or scan VietQR (20,000 VND) for 30 days of unlimited access!",
+      payVipDescIntl: "Play & train unlimited games every day across iOS Safari, PC, Mac & Android — instant activation!",
+      payMethodTabVn: "VN Banking (VietQR)",
+      payMethodTabIntl: "Apple Pay / Card ($3.99)",
+      payRowAmount: "Price:",
+      payAmountVn: "20,000 VND / 30 days",
+      payRowAccount: "Account:",
+      payRowMemo: "Transfer Memo:",
+      payCopyBtn: "Copy",
+      payCopiedBtn: "Copied!",
+      payAutoWaitVn: "Waiting for automatic bank confirmation...",
+      payCheckNowVn: "↻ Paid? Check VIP status now",
+      payCheckingBtn: "Checking...",
+      payLaterBtn: "Maybe later",
+      payUnconfiguredVn: "VietQR payment is being updated. Please use Card / Apple Pay or try again shortly.",
+      payIntlBadges: "Apple Pay · Google Pay · Visa / Mastercard",
+      payIntlPriceLine: "$3.99 / month · Cancel anytime",
+      payIntlPerks: "Unlimited daily games · Full Stockfish 19 NNUE 3200 ELO · 47 Opening Repertoires · Instant unlock on all devices",
+      payIntlCheckoutBtn: "Unlock VIP — $3.99 / month",
+      payIntlOpeningBtn: "Opening secure checkout...",
+      payIntlWaitHint: "Complete Apple Pay / Card checkout in the popup — VIP unlocks here automatically within seconds!",
+      payIntlCheckBtn: "↻ Completed payment? Verify VIP now",
+
+      groupEngine: "Engine Configuration",
+      speedLabel: "Move Speed",
+      speedFast: "Fast",
+      speedNormal: "Balanced",
+      speedSlow: "Deep",
+      speedFastHint: "Best for Bullet",
+      speedNormalHint: "Best for Blitz",
+      speedSlowHint: "Best for Rapid / Classical",
+      speedFastTip: "Fast (~70ms · depth 9) — Instant response, ideal for Bullet & Hyperbullet",
+      speedNormalTip: "Balanced (~280ms · depth 13) — Strong tactical accuracy, ideal for Blitz",
+      speedSlowTip: "Deep (~900ms · depth 17) — Grandmaster-depth calculation, ideal for Rapid & Classical",
+
+      eloTitle: "Engine Strength (ELO)",
+      eloMaxVal: "3200 · Max",
+      sideModeLabel: "Hint Mode",
+      sideModeMine: "My Turn",
+      sideModeBoth: "Both Sides",
+
+      groupOpening: "Opening Repertoire",
+      openingSearchPlaceholder: "Search openings: London, Alien, Sicilian...",
+      openingAutoDefault: "Default (Free Play / Engine Best)",
+
+      groupDisplay: "Board Overlays",
+      chipArrows: "Arrows",
+      chipEval: "Eval Bar",
+      chipPremove: "Premove Hint",
+      opacityLabel: "Arrow Opacity",
+
+      acctGuestName: "Not signed in",
+      acctGuestSub: "Sign in to enable live board hints",
+      acctSignInBtn: "Sign in",
+      acctSignOutBtn: "Sign out",
+      acctVipSub: "VIP active · {days} days remaining",
+      acctFreeSub: "{left}/{limit} free games left today",
+      shortcutsFooter: "Alt+A: Arrows · Alt+H: Minimize · Alt+R: Resync",
+
+      catBook: "Book Move",
+      catBrilliant: "Brilliant !!",
+      catBest: "Best Move",
+      catGood: "Good Move",
+      catPremove: "Premove",
+
+      pieceK: "King",
+      pieceQ: "Queen",
+      pieceR: "Rook",
+      pieceB: "Bishop",
+      pieceN: "Knight",
+      pieceP: "Pawn",
+      castleKing: "Castle Kingside (O-O)",
+      castleQueen: "Castle Queenside (O-O-O)"
+    }
+  };
+
+  NS.I18N = DICT;
+
+  NS.t = function translate(key, langOrSetting, vars) {
+    const lang = NS.resolveLang(langOrSetting);
+    const table = DICT[lang] || DICT.en;
+    let str = table[key] !== undefined ? table[key] : (DICT.en[key] !== undefined ? DICT.en[key] : key);
+    if (vars && typeof vars === "object") {
+      for (const k of Object.keys(vars)) {
+        str = str.split("{" + k + "}").join(String(vars[k]));
+      }
+    }
+    return str;
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);
 
@@ -5104,9 +5408,25 @@
       this._handoffPollTimer = null;
       this._billingPollTimer = null;
       this._upgradeModalOpen = false;
+      this._lastPolarCheckoutId = "";
+      this._intlCheckoutOpening = false;
       this._onMessageBound = null;
 
       getVault(this);
+    }
+
+    _resolveActiveLang(langSetting) {
+      const candidate =
+        langSetting !== undefined && langSetting !== null
+          ? langSetting
+          : typeof NS.loadSettings === "function"
+          ? NS.loadSettings().lang
+          : undefined;
+      return typeof NS.resolveLang === "function" ? NS.resolveLang(candidate) : "en";
+    }
+
+    _loc(viText, enText, langSetting) {
+      return this._resolveActiveLang(langSetting) === "vi" ? viText : enText;
     }
 
     hasToken() {
@@ -5156,7 +5476,12 @@
               gamesLeftToday: clampNonNegInt(q.gamesLeftToday, 50, 5),
               dateVn: String(q.dateVn || getVietnamDateLocal()),
               nextResetAtMs: clampNonNegInt(q.nextResetAtMs, 9999999999999, 0),
-              payment: q.payment && typeof q.payment === "object" ? q.payment : null
+              payment: q.payment && typeof q.payment === "object" ? q.payment : null,
+              intlPayment: q.intlPayment || (this._quota && this._quota.intlPayment) || null,
+              recommendedPaymentProvider:
+                q.recommendedPaymentProvider ||
+                (this._quota && this._quota.recommendedPaymentProvider) ||
+                null
             };
           }
         }
@@ -5257,7 +5582,12 @@
         gamesLeftToday: isVip ? 9999 : clampNonNegInt(q.gamesLeftToday, dailyLimit, dailyLimit),
         dateVn: String(q.dateVn || getVietnamDateLocal()),
         nextResetAtMs: clampNonNegInt(q.nextResetAtMs, 9999999999999, 0),
-        payment: q.payment || (this._quota && this._quota.payment) || null
+        payment: q.payment || (this._quota && this._quota.payment) || null,
+        intlPayment: q.intlPayment || (this._quota && this._quota.intlPayment) || null,
+        recommendedPaymentProvider:
+          q.recommendedPaymentProvider ||
+          (this._quota && this._quota.recommendedPaymentProvider) ||
+          null
       };
       if (this._quota.isVip) {
         vault.rejectedHashes.clear();
@@ -5278,7 +5608,7 @@
       const activeToken = tokenOverride !== undefined ? tokenOverride : vault.token;
       const headers = {
         Accept: "application/json",
-        "X-DuckChess-Client": "ext-universal-v262"
+        "X-DuckChess-Client": "ext-universal-v280"
       };
       if (activeToken) {
         headers.Authorization = "Bearer " + activeToken;
@@ -5435,19 +5765,22 @@
       }
     }
 
-    openLoginPopup() {
+    openLoginPopup(langSetting) {
       const vault = getVault(this);
       const pollVerifier = randomHex(32).toLowerCase();
       const handoffChallenge = sha256HexSync(pollVerifier);
       vault.pollVerifier = pollVerifier;
 
+      const lang = this._resolveActiveLang(langSetting);
       const origin = typeof window !== "undefined" && window.location ? window.location.origin : "";
       const popupUrl =
         this.apiBaseUrl +
         "/api/ext/auth/popup?handoff=" +
         encodeURIComponent(handoffChallenge) +
         "&origin=" +
-        encodeURIComponent(origin);
+        encodeURIComponent(origin) +
+        "&lang=" +
+        encodeURIComponent(lang);
 
       if (typeof window !== "undefined") {
         const w = 430;
@@ -5502,7 +5835,10 @@
     async applyManualToken(rawToken) {
       const cleaned = String(rawToken || "").trim();
       if (!TOKEN_RE.test(cleaned)) {
-        this._errorText = "Mã đăng nhập không hợp lệ (cần đúng 64 ký tự hex đã sao chép).";
+        this._errorText = this._loc(
+          "Mã đăng nhập không hợp lệ (cần đúng 64 ký tự hex đã sao chép).",
+          "Invalid session code (must be a 64-character hex code)."
+        );
         this._emitChange();
         return false;
       }
@@ -5519,7 +5855,12 @@
         this._user = null;
         this._quota = null;
         await this._persistAuth();
-        this._errorText = (res && res.data && res.data.error) || "Mã đăng nhập không hợp lệ hoặc không thể xác thực với máy chủ.";
+        this._errorText =
+          (res && res.data && res.data.error) ||
+          this._loc(
+            "Mã đăng nhập không hợp lệ hoặc không thể xác thực với máy chủ.",
+            "Invalid session code or unable to verify with server."
+          );
         this._emitChange();
         return false;
       }
@@ -5551,8 +5892,130 @@
       this._quota = null;
       this._errorText = null;
       this._upgradeModalOpen = false;
+      this._lastPolarCheckoutId = "";
+      this._intlCheckoutOpening = false;
       await this._persistAuth();
       this._emitChange();
+    }
+
+    async openInternationalCheckout(langSetting) {
+      const lang = this._resolveActiveLang(langSetting);
+      if (!this.hasToken()) {
+        this.openLoginPopup(lang);
+        return false;
+      }
+
+      // Synchronously pre-open tab during user gesture so iOS Safari / Chrome popup blockers never block Apple Pay checkout
+      let preWin = null;
+      try {
+        if (typeof window !== "undefined" && typeof window.open === "function") {
+          preWin = window.open("about:blank", "_blank");
+        }
+      } catch (_) {
+        preWin = null;
+      }
+
+      this._intlCheckoutOpening = true;
+      this._errorText = null;
+      this._emitChange();
+
+      const navigateCheckout = (targetUrl) => {
+        if (preWin && !preWin.closed) {
+          try {
+            preWin.opener = null;
+          } catch (_) {}
+          try {
+            preWin.location.replace(targetUrl);
+            return true;
+          } catch (_) {
+            try {
+              preWin.location.href = targetUrl;
+              return true;
+            } catch (_e) {}
+          }
+        }
+        if (typeof window !== "undefined" && typeof window.open === "function") {
+          const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
+          return Boolean(opened || preWin === null);
+        }
+        return false;
+      };
+
+      let res = null;
+      try {
+        res = await this._apiRequest("POST", "/api/ext/billing/polar/checkout", { lang: lang });
+      } catch (_) {
+        res = null;
+      }
+      this._intlCheckoutOpening = false;
+
+      const checkoutUrl =
+        res && res.ok && res.data && typeof res.data.checkoutUrl === "string"
+          ? res.data.checkoutUrl.trim()
+          : "";
+      if (checkoutUrl.indexOf("https://") === 0) {
+        this._lastPolarCheckoutId = String(res.data.checkoutId || "");
+        navigateCheckout(checkoutUrl);
+        this._startBillingPolling();
+        this._emitChange();
+        return true;
+      }
+
+      const is503OrNetworkErr =
+        !res || res.status === 0 || res.status === 503 || res.status === 502 || res.status === 504;
+      const fallbackUrl =
+        this._quota &&
+        this._quota.intlPayment &&
+        typeof this._quota.intlPayment.fallbackCheckoutUrl === "string"
+          ? this._quota.intlPayment.fallbackCheckoutUrl.trim()
+          : "";
+      if (is503OrNetworkErr && fallbackUrl.indexOf("https://") === 0) {
+        navigateCheckout(fallbackUrl);
+        this._startBillingPolling();
+        this._emitChange();
+        return true;
+      }
+
+      if (preWin && !preWin.closed) {
+        try {
+          preWin.close();
+        } catch (_) {}
+      }
+
+      this._errorText =
+        (res && res.data && res.data.error) ||
+        this._loc(
+          "Chưa thể mở trang thanh toán quốc tế lúc này. Vui lòng thử lại sau ít phút hoặc chọn VietQR.",
+          "Unable to open international checkout right now. Please try again in a moment.",
+          lang
+        );
+      this._emitChange();
+      return false;
+    }
+
+    async verifyInternationalCheckout() {
+      if (!this.hasToken()) return false;
+      if (this._lastPolarCheckoutId) {
+        this._loading = true;
+        this._errorText = null;
+        this._emitChange();
+        const res = await this._apiRequest("POST", "/api/ext/billing/polar/verify", {
+          checkoutId: this._lastPolarCheckoutId
+        });
+        this._loading = false;
+        if (res && res.ok && res.data && typeof res.data === "object") {
+          const payload =
+            res.data.quota && typeof res.data.quota === "object" ? res.data.quota : res.data;
+          if (typeof payload.isVip === "boolean" || payload.dailyLimit !== undefined) {
+            this._errorText = null;
+            this._applyQuotaObject(payload, true);
+            await this._persistAuth();
+            this._emitChange();
+            return Boolean(this._quota && this._quota.isVip);
+          }
+        }
+      }
+      return this.refreshQuotaStatus(true);
     }
 
     async refreshQuotaStatus(silent) {
@@ -5918,6 +6381,9 @@
         dateVn: q ? q.dateVn : getVietnamDateLocal(),
         nextResetAtMs: q ? q.nextResetAtMs : 0,
         payment: q ? q.payment : null,
+        intlPayment: q ? q.intlPayment || null : null,
+        recommendedPaymentProvider: q ? q.recommendedPaymentProvider || null : null,
+        intlCheckoutOpening: Boolean(this._intlCheckoutOpening),
         upgradeModalOpen: this._upgradeModalOpen,
         gateCode: gateCode,
         errorText: this._errorText
@@ -8049,11 +8515,15 @@
 /* ==================== ui/floating-hud.js ==================== */
 /**
  * DuckChess Universal Browser Extension & iOS Safari Userscript
- * Shadow DOM Floating HUD & Quick Settings (`DuckChess.FloatingHud`)
+ * Shadow DOM Bilingual Floating HUD, Quick Settings & Dual-Checkout VIP Card (`DuckChess.FloatingHud` v2.8.0)
  *
  * Mounts a single `<div id="duckchess-universal-host">` on `document.documentElement`
  * with an open `ShadowRoot` hosting both `overlayContainer` (for `OverlayRenderer`)
- * and `hudContainer` (Dark Forest Glassmorphism Pill + Quick Settings + 44x44 Collapsed Bubble).
+ * and `hudContainer` (Dark Forest Glassmorphism Pill + 1-Click VI/EN Switcher + Dual-Payment VIP + Quick Settings).
+ *
+ * Security & UI Invariants:
+ * - Zero `innerHTML` / `outerHTML` / `insertAdjacentHTML` (100% pure DOM `createElement` / `createElementNS` / `textContent`)
+ * - Preserves `ui-ux-pro-max` Dark-Moss Glassmorphism theme & official `icons/icon128.png` brand mascot
  */
 (function (root) {
   "use strict";
@@ -8071,7 +8541,7 @@
   };
 
   const FALLBACK_WHITE_OPENINGS = [
-    { key: "", label: "Mặc định (Tự động tối ưu)" },
+    { key: "", label: "Default" },
     { key: "italian", label: "Italian Game (1.e4 e5 2.Nf3 Nc6 3.Bc4)" },
     { key: "ruy_lopez", label: "Ruy Lopez (1.e4 e5 2.Nf3 Nc6 3.Bb5)" },
     { key: "queens_gambit", label: "Queen's Gambit (1.d4 d5 2.c4)" },
@@ -8093,13 +8563,13 @@
     { key: "kia", label: "King's Indian Attack (1.Nf3 ... 2.g3 3.Bg2)" },
     { key: "nimzo_larsen", label: "Nimzo-Larsen Attack (1.b3)" },
     { key: "colle_system", label: "Colle System (1.d4 d5 2.Nf3 Nf6 3.e3)" },
-    { key: "alien_gambit", label: "⚠ Alien Gambit — Thí Mã (Ng5 → Nxf7!!)", risky: true },
+    { key: "alien_gambit", label: "⚠ Alien Gambit — Bắt Buộc Thí Mã (Ng5 → Nxf7!!)", risky: true },
     { key: "bongcloud", label: "⚠ Bongcloud — Troll (1.e4 ... 2.Ke2)", risky: true },
     { key: "dog_gambit", label: "⚠ Dog Gambit — Troll (1.c3 ... 2.Na3 3.Nc2)", risky: true }
   ];
 
   const FALLBACK_BLACK_OPENINGS = [
-    { key: "", label: "Mặc định (Tự động tối ưu)" },
+    { key: "", label: "Default" },
     { key: "sicilian", label: "Sicilian Defense (1.e4 c5)" },
     { key: "french", label: "French Defense (1.e4 e6 2...d5)" },
     { key: "caro_kann", label: "Caro-Kann Defense (1.e4 c6 2...d5)" },
@@ -8123,44 +8593,53 @@
     { key: "budapest", label: "Budapest Gambit (1.d4 Nf6 2.c4 e5)" }
   ];
 
-  const PIECE_VI_NAME = {
-    N: "Mã ",
-    B: "Tượng ",
-    R: "Xe ",
-    Q: "Hậu ",
-    K: "Vua "
+  const PIECE_KEY_MAP = {
+    N: "pieceN",
+    B: "pieceB",
+    R: "pieceR",
+    Q: "pieceQ",
+    K: "pieceK"
   };
 
   const SPEED_ORDER = ["fast", "normal", "slow"];
-  const SPEED_MODE_META = {
-    fast: {
-      key: "fast",
-      icon: "bolt",
-      label: "Nhanh",
-      pillLabel: "Nhanh",
-      shortDesc: "Phù hợp với Siêu chớp",
-      tooltip: "Phù hợp với cờ Siêu chớp (phản hồi tức thì)",
-      pillTooltip: "Nhanh — Phù hợp với cờ Siêu chớp (bấm để đổi tốc độ)"
-    },
-    normal: {
-      key: "normal",
-      icon: "gauge",
-      label: "Bình thường",
-      pillLabel: "Thường",
-      shortDesc: "Tính toán kỹ hơn \u00B7 Cờ chớp",
-      tooltip: "Tính toán kỹ hơn, phù hợp với Cờ chớp",
-      pillTooltip: "Bình thường — Tính toán kỹ hơn, phù hợp với Cờ chớp (bấm để đổi tốc độ)"
-    },
-    slow: {
-      key: "slow",
-      icon: "layers",
-      label: "Chậm",
-      pillLabel: "Chậm",
-      shortDesc: "Tính toán sâu \u00B7 Cờ tiêu chuẩn",
-      tooltip: "Tính toán sâu, phù hợp với Cờ tiêu chuẩn",
-      pillTooltip: "Chậm — Tính toán sâu, phù hợp với Cờ tiêu chuẩn (bấm để đổi tốc độ)"
-    }
+  const SPEED_ICON_MAP = {
+    fast: "bolt",
+    normal: "gauge",
+    slow: "layers"
   };
+
+  function tr(key, lang, vars) {
+    if (typeof NS.t === "function") {
+      return NS.t(key, lang, vars);
+    }
+    return key;
+  }
+
+  function resolveEffectiveLang(langSetting) {
+    if (typeof NS.resolveLang === "function") {
+      return NS.resolveLang(langSetting);
+    }
+    return langSetting === "vi" ? "vi" : "en";
+  }
+
+  function getSpeedMeta(speedKey, lang) {
+    const k = speedKey === "fast" || speedKey === "slow" ? speedKey : "normal";
+    const cap = k === "fast" ? "Fast" : k === "slow" ? "Slow" : "Normal";
+    const label = tr("speed" + cap, lang);
+    const shortDesc = tr("speed" + cap + "Hint", lang);
+    const tooltip = tr("speed" + cap + "Tip", lang);
+    const pillLabel =
+      lang === "vi" && k === "normal" ? "Thường" : label;
+    return {
+      key: k,
+      icon: SPEED_ICON_MAP[k] || "gauge",
+      label: label,
+      pillLabel: pillLabel,
+      shortDesc: shortDesc,
+      tooltip: tooltip,
+      pillTooltip: tooltip
+    };
+  }
 
   const HUD_CSS = [
     ":host{all:initial;position:fixed;inset:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:2147483644;}",
@@ -8169,7 +8648,7 @@
     ".dc-overlay-root{position:fixed;inset:0;pointer-events:none;overflow:visible;z-index:2147483644;}",
     ".dc-hud-wrap{--dc-bg-card:rgba(15,21,16,0.95);--dc-bg-panel:rgba(11,16,12,0.98);--dc-bg-foot:rgba(13,19,14,0.99);--dc-bg-ctrl:rgba(22,31,23,0.94);--dc-border-card:rgba(146,196,62,0.62);--dc-border-div:rgba(150,198,62,0.14);--dc-border-ctrl:rgba(148,192,82,0.26);--dc-hero:#D9FF48;--dc-moss:#A3E635;--dc-txt:#EEF5E9;--dc-txt-lbl:#B8C8AE;--dc-txt-val:#C1D3B3;--dc-txt-dim:#85997C;position:fixed;z-index:2147483646;pointer-events:auto;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:var(--dc-txt);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;}",
     ".dc-hidden{display:none!important;}",
-    /* Custom Slim Dark-Moss Scrollbar (5px, zero arrow buttons on WebKit/Blink, Firefox fallback via @supports) */
+    /* Custom Slim Dark-Moss Scrollbar */
     "@supports not selector(::-webkit-scrollbar){.dc-scroll{scrollbar-width:thin;scrollbar-color:rgba(136,162,124,0.42) rgba(10,15,11,0.45);}}",
     ".dc-scroll::-webkit-scrollbar{width:5px;height:5px;}",
     ".dc-scroll::-webkit-scrollbar-button{display:none!important;width:0!important;height:0!important;}",
@@ -8182,24 +8661,24 @@
     "@media (prefers-reduced-motion:reduce){.dc-hud-wrap *,.dc-hud-wrap *::before,.dc-hud-wrap *::after{animation-duration:0.01ms!important;transition-duration:0.01ms!important;}}",
     /* Main Pill */
     ".dc-card{width:min(368px,calc(100vw - 16px));background:var(--dc-bg-card);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1.5px solid var(--dc-border-card);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,0.56),0 0 0 1px rgba(217,255,72,0.06) inset;overflow:hidden;}",
-    ".dc-pill{display:flex;align-items:center;gap:7px;padding:6px 8px;cursor:grab;touch-action:none;}",
+    ".dc-pill{display:flex;align-items:center;gap:6px;padding:6px 7.5px;cursor:grab;touch-action:none;}",
     ".dc-pill:active{cursor:grabbing;}",
     ".dc-logo{width:29px;height:29px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:8px;background:radial-gradient(circle at 50% 45%,rgba(168,218,92,0.22),rgba(24,37,27,0.94));border:1px solid rgba(168,218,84,0.42);overflow:hidden;}",
     ".dc-logo svg,.dc-logo-img{width:25px;height:25px;display:block;object-fit:contain;pointer-events:none;}",
     ".dc-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2.5px;overflow:hidden;}",
     ".dc-row1{display:flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;overflow:hidden;}",
-    ".dc-eval-pill{flex-shrink:0;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;padding:1.5px 5.5px;border-radius:5px;background:rgba(217,255,72,0.15);color:var(--dc-hero);border:1px solid rgba(217,255,72,0.36);letter-spacing:-0.2px;}",
+    ".dc-eval-pill{flex-shrink:0;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;padding:1.5px 5px;border-radius:5px;background:rgba(217,255,72,0.15);color:var(--dc-hero);border:1px solid rgba(217,255,72,0.36);letter-spacing:-0.2px;}",
     ".dc-eval-pill[data-tone='neg']{background:rgba(248,113,113,0.15);color:#FCA5A5;border-color:rgba(248,113,113,0.36);}",
     ".dc-eval-pill[data-tone='mate']{background:rgba(38,194,163,0.22);color:#5EEAD4;border-color:rgba(38,194,163,0.55);}",
-    ".dc-move-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:800;color:#F4F9F0;letter-spacing:-0.15px;}",
+    ".dc-move-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.3px;font-weight:800;color:#F4F9F0;letter-spacing:-0.15px;}",
     ".dc-move-main[data-cat='BOOK']{color:#FDE047;}",
     ".dc-move-main[data-cat='BRILLIANT']{color:#5EEAD4;}",
     ".dc-move-main[data-cat='BEST']{color:#D9FF48;}",
     ".dc-move-main[data-cat='PREMOVE']{color:#FCA5A5;}",
-    ".dc-side-tag{flex-shrink:0;display:inline-flex;align-items:center;gap:3.5px;font-size:10px;font-weight:700;padding:1.5px 5.5px;border-radius:5px;background:rgba(255,255,255,0.06);color:#D5E2CD;border:1px solid rgba(255,255,255,0.11);}",
-    ".dc-side-tag svg{width:11px;height:11px;flex-shrink:0;display:block;}",
+    ".dc-side-tag{flex-shrink:0;display:inline-flex;align-items:center;gap:3px;font-size:9.8px;font-weight:700;padding:1.5px 5px;border-radius:5px;background:rgba(255,255,255,0.06);color:#D5E2CD;border:1px solid rgba(255,255,255,0.11);}",
+    ".dc-side-tag svg{width:10.5px;height:10.5px;flex-shrink:0;display:block;}",
     ".dc-row2-wrap{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;}",
-    /* Unified Dark-Moss-Lime Header Speed Pill (no clashing cyan-blue) */
+    /* Unified Dark-Moss-Lime Header Speed Pill */
     ".dc-speed-pill{appearance:none;-webkit-appearance:none;flex-shrink:0;display:inline-flex;align-items:center;gap:3px;padding:1.5px 6px;margin:0;border-radius:4px;font-family:inherit;font-size:9.8px;font-weight:700;line-height:1.2;cursor:pointer;border:1px solid rgba(148,184,122,0.3);background:rgba(138,176,112,0.12);color:#C4D6B6;transition:background 130ms ease,border-color 130ms ease,color 130ms ease,transform 90ms ease;}",
     ".dc-speed-pill svg{width:10.5px;height:10.5px;flex-shrink:0;display:block;}",
     ".dc-speed-pill:hover{background:rgba(150,198,62,0.22);border-color:rgba(196,238,88,0.55);color:#E5F4D6;}",
@@ -8208,15 +8687,17 @@
     ".dc-speed-pill[data-speed='normal']{color:#C2D4B4;border-color:rgba(148,182,126,0.3);background:rgba(138,172,116,0.12);}",
     ".dc-speed-pill[data-speed='slow']{color:#B8CFA0;border-color:rgba(140,178,104,0.34);background:rgba(116,154,82,0.14);}",
     ".dc-row2{flex:1;min-width:0;font-size:10.5px;font-weight:500;color:#9BB090;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25;}",
-    /* Right Action Buttons — Crisp Lucide-style SVGs, never shrink or clip */
-    ".dc-actions{flex-shrink:0;display:flex;align-items:center;gap:3px;}",
+    /* Right Action Buttons + Compact VI/EN Badge Button */
+    ".dc-actions{flex-shrink:0;display:flex;align-items:center;gap:2.5px;}",
     ".dc-inline-row{display:flex;align-items:center;gap:5px;flex-shrink:0;}",
-    ".dc-btn{appearance:none;-webkit-appearance:none;width:27px;height:27px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(148,192,82,0.24);background:rgba(28,39,29,0.9);color:#DCE9D4;font-size:13px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease,color 140ms ease,transform 100ms ease;}",
-    ".dc-btn svg{width:14.5px;height:14.5px;display:block;flex-shrink:0;}",
-    ".dc-btn:hover{background:rgba(46,64,45,0.95);border-color:rgba(196,238,88,0.52);color:#F2F8EE;}",
-    ".dc-btn:active{transform:scale(0.93);}",
+    ".dc-btn,.dc-icon-btn{appearance:none;-webkit-appearance:none;width:26px;height:26px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(148,192,82,0.24);background:rgba(28,39,29,0.9);color:#DCE9D4;font-size:13px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease,color 140ms ease,transform 100ms ease;}",
+    ".dc-btn svg{width:14px;height:14px;display:block;flex-shrink:0;}",
+    ".dc-btn:hover,.dc-icon-btn:hover{background:rgba(46,64,45,0.95);border-color:rgba(196,238,88,0.52);color:#F2F8EE;}",
+    ".dc-btn:active,.dc-icon-btn:active{transform:scale(0.93);}",
     ".dc-btn[data-active='true']{color:#D4F75C;border-color:rgba(198,242,76,0.56);background:rgba(64,88,36,0.46);}",
     ".dc-btn[data-muted='true']{color:#FCA5A5;border-color:rgba(248,113,113,0.42);background:rgba(68,24,24,0.52);}",
+    ".dc-lang-btn{width:26px;height:26px;font-family:inherit;font-size:9.5px;font-weight:700;letter-spacing:0.35px;text-transform:uppercase;color:#D8F39C;border-color:rgba(176,222,78,0.34);background:rgba(36,52,30,0.72);}",
+    ".dc-lang-btn:hover{color:#EAFFAD;border-color:rgba(217,255,72,0.65);background:rgba(54,78,38,0.88);}",
     ".dc-close-btn{appearance:none;-webkit-appearance:none;width:26px;height:26px;padding:0;margin:0;border-radius:7px;border:1px solid rgba(148,192,82,0.24);background:rgba(28,39,29,0.9);color:#DCE9D4;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 140ms ease,border-color 140ms ease;}",
     ".dc-close-btn:hover{background:rgba(52,72,50,0.95);border-color:rgba(217,255,72,0.55);}",
     "@keyframes dc-spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}",
@@ -8227,18 +8708,17 @@
     ".dc-bubble:active{transform:scale(0.93);}",
     ".dc-bubble svg,.dc-bubble .dc-logo-img{width:33px;height:33px;display:block;object-fit:contain;pointer-events:none;}",
     ".dc-bubble-badge{max-width:66px;padding:1.5px 6px;border-radius:8px;background:rgba(15,21,16,0.96);border:1px solid rgba(150,198,62,0.65);color:#D9FF48;font-size:10.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,0.48);}",
-    /* Quick Settings Panel — Flex Column with Scrollable Body + Sticky Pinned Account Footer */
-    ".dc-panel{border-top:1px solid rgba(150,198,62,0.24);display:flex;flex-direction:column;max-height:min(84vh,545px);overflow:hidden;background:var(--dc-bg-panel);}",
+    /* Quick Settings Panel */
+    ".dc-panel{border-top:1px solid rgba(150,198,62,0.24);display:flex;flex-direction:column;max-height:min(84vh,550px);overflow:hidden;background:var(--dc-bg-panel);}",
     ".dc-panel-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:8px 10px 7px;display:flex;flex-direction:column;gap:0;}",
-    /* 3 Clear Visual Groups separated by subtle 1px low-opacity dividers */
     ".dc-group{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--dc-border-div);}",
     ".dc-group:last-child{padding-bottom:2px;margin-bottom:0;border-bottom:none;}",
+    ".dc-group-hdr{font-size:9.5px;font-weight:700;letter-spacing:0.45px;text-transform:uppercase;color:#93AA86;line-height:1.2;}",
     ".dc-sec{display:flex;flex-direction:column;gap:3.5px;}",
     ".dc-lbl-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--dc-txt-lbl);font-weight:600;line-height:1.25;}",
-    /* Secondary value labels: calm sage-olive, medium-semibold, tabular figures — never competes with Header move */
     ".dc-val-highlight{color:var(--dc-txt-val);font-weight:600;font-size:10.6px;font-variant-numeric:tabular-nums;padding:1px 5.5px;border-radius:4px;background:rgba(148,192,82,0.08);border:1px solid rgba(148,192,82,0.14);}",
     ".dc-pay-panel .dc-val-highlight{color:#E4F784;font-weight:700;font-size:11.2px;background:rgba(163,230,53,0.12);border-color:rgba(163,230,53,0.25);}",
-    /* Custom Tactile Dark-Mode Range Slider */
+    /* Custom Range Slider */
     ".dc-range{-webkit-appearance:none;appearance:none;width:100%;height:16px;margin:0;background:transparent;cursor:pointer;}",
     ".dc-range::-webkit-slider-runnable-track{height:5px;border-radius:99px;background:rgba(32,44,34,0.96);border:1px solid rgba(148,192,82,0.22);}",
     ".dc-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:13px;height:13px;margin-top:-5px;border-radius:50%;background:#C4F042;border:2px solid #101711;box-shadow:0 1px 4px rgba(0,0,0,0.55);transition:transform 110ms ease,background 110ms ease;}",
@@ -8253,9 +8733,9 @@
     ".dc-seg-btn:hover{color:#EBF4E5;background:rgba(255,255,255,0.04);}",
     ".dc-seg-btn[data-selected='true']{background:rgba(136,188,48,0.2);color:#E5F7B4;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,0.32);border-color:rgba(190,236,78,0.42);}",
     ".dc-seg-btn[data-selected='true'] svg{opacity:1;color:#CCF458;}",
-    ".dc-float-tip{position:fixed;z-index:2147483647;pointer-events:none;max-width:252px;padding:5.5px 9px;border-radius:8px;background:#0C130D;border:1px solid rgba(182,228,72,0.58);box-shadow:0 10px 24px rgba(0,0,0,0.68);color:#EFF7E9;font-size:10.8px;font-weight:600;line-height:1.35;text-align:center;opacity:0;transform:translateY(3px);transition:opacity 110ms ease,transform 110ms ease;}",
+    ".dc-float-tip{position:fixed;z-index:2147483647;pointer-events:none;max-width:258px;padding:5.5px 9px;border-radius:8px;background:#0C130D;border:1px solid rgba(182,228,72,0.58);box-shadow:0 10px 24px rgba(0,0,0,0.68);color:#EFF7E9;font-size:10.8px;font-weight:600;line-height:1.35;text-align:center;opacity:0;transform:translateY(3px);transition:opacity 110ms ease,transform 110ms ease;}",
     ".dc-float-tip[data-show='true']{opacity:1;transform:translateY(0);}",
-    /* Opening Selector + Quick Search + Distinct White/Black Piece Icons */
+    /* Opening Selector + Quick Search */
     ".dc-search{width:100%;padding:5px 8.5px;border-radius:7px;border:1px solid var(--dc-border-ctrl);background:rgba(20,28,21,0.96);color:#EFF6EA;font-family:inherit;font-size:11.5px;outline:none;user-select:text;-webkit-user-select:text;transition:border-color 130ms ease,box-shadow 130ms ease;}",
     ".dc-search::placeholder{color:#788B70;}",
     ".dc-search:focus{border-color:rgba(196,240,76,0.75);box-shadow:0 0 0 2px rgba(196,240,76,0.14);}",
@@ -8277,43 +8757,62 @@
     ".dc-filter-item:hover,.dc-filter-item[data-picked='true']{background:rgba(132,184,48,0.22);border-color:rgba(196,240,76,0.45);color:#E6F7B8;}",
     ".dc-filter-empty{font-size:10.8px;color:#8EA184;padding:4px 6px;text-align:center;}",
     ".dc-warn{padding:5.5px 8px;border-radius:7px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.58);color:#FDE68A;font-size:10.5px;font-weight:600;line-height:1.35;}",
-    /* Display Stateful Toggle Switches (with unmistakable ON/OFF status LED indicator) */
+    /* Display Toggle Chips */
     ".dc-toggles{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}",
-    ".dc-chip{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 5px;border-radius:7px;border:1px solid rgba(132,156,120,0.2);background:rgba(17,24,18,0.82);color:#829579;font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;transition:background 130ms ease,border-color 130ms ease,color 130ms ease;}",
+    ".dc-chip{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:4.5px;padding:5px 4px;border-radius:7px;border:1px solid rgba(132,156,120,0.2);background:rgba(17,24,18,0.82);color:#829579;font-family:inherit;font-size:10.3px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;transition:background 130ms ease,border-color 130ms ease,color 130ms ease;}",
     ".dc-chip:hover{border-color:rgba(166,208,82,0.38);color:#C4D5B8;}",
     ".dc-chip-dot{width:6.5px;height:6.5px;border-radius:50%;flex-shrink:0;background:transparent;border:1.5px solid rgba(132,152,122,0.52);transition:background 130ms ease,border-color 130ms ease,box-shadow 130ms ease;}",
     ".dc-chip-lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
     ".dc-chip[data-on='true']{background:rgba(132,184,48,0.17);border-color:rgba(182,228,72,0.46);color:#ECF5E6;font-weight:700;}",
     ".dc-chip[data-on='true'] .dc-chip-dot{background:#C8F542;border-color:#E5FF8A;box-shadow:0 0 6px rgba(200,245,66,0.7);}",
-    /* Sticky / Pinned Bottom Account & Shortcuts Footer (never clipped by scroll overflow) */
+    /* Sticky Account & Shortcuts Footer */
     ".dc-panel-foot{flex-shrink:0;display:flex;flex-direction:column;gap:5px;padding:6.5px 10px 6.5px;background:var(--dc-bg-foot);border-top:1px solid var(--dc-border-div);}",
     ".dc-shortcuts{font-size:9.6px;color:var(--dc-txt-dim);text-align:center;letter-spacing:0.08px;line-height:1.25;}",
-    /* Quota Strip & Auth CTA */
-    ".dc-quota-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;border-top:1px solid rgba(150,198,62,0.2);background:rgba(12,18,13,0.94);font-size:11px;}",
+    /* Auth Guest Card & Quota Exhausted Strip */
+    ".dc-auth-card{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid rgba(150,198,62,0.22);background:rgba(12,18,13,0.96);}",
+    ".dc-auth-title{font-size:11.5px;font-weight:700;color:#ECF6E5;line-height:1.25;}",
+    ".dc-auth-desc{font-size:10.3px;color:#9AB08F;line-height:1.32;}",
+    ".dc-auth-actions{display:flex;flex-direction:column;gap:5px;}",
+    ".dc-auth-link{appearance:none;-webkit-appearance:none;border:none;background:transparent;color:#A5BD98;font-family:inherit;font-size:10.2px;font-weight:600;text-align:center;padding:2px 4px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}",
+    ".dc-auth-link:hover{color:#D9FF48;}",
+    ".dc-quota-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5.5px 9px;border-top:1px solid rgba(150,198,62,0.2);background:rgba(12,18,13,0.94);font-size:11px;}",
     ".dc-quota-left{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;color:#D6E5CC;}",
     ".dc-quota-left[data-vip='true']{color:#FDE047;}",
     ".dc-quota-left[data-low='true']{color:#FBBF24;}",
     ".dc-quota-left[data-empty='true']{color:#FCA5A5;}",
-    ".dc-cta-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(217,255,72,0.65);border-radius:7px;padding:4px 9px;background:linear-gradient(180deg,#D9FF48 0%,#B7E62E 100%);color:#10180D;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;transition:transform 100ms ease,filter 130ms ease;}",
+    ".dc-cta-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(217,255,72,0.65);border-radius:8px;padding:5.5px 10px;background:linear-gradient(180deg,#D9FF48 0%,#B7E62E 100%);color:#10180D;font-family:inherit;font-size:11.2px;font-weight:800;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:transform 100ms ease,filter 130ms ease;}",
     ".dc-cta-btn:hover{filter:brightness(1.06);}",
-    ".dc-cta-btn:active{transform:scale(0.96);}",
-    ".dc-cta-btn.gold{background:linear-gradient(180deg,#FDE047 0%,#F59E0B 100%);border-color:rgba(253,224,71,0.8);color:#1C1304;}",
-    ".dc-ghost-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(148,192,82,0.3);border-radius:6px;padding:3.5px 8px;background:rgba(25,35,26,0.92);color:#C9D7C0;font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:border-color 130ms ease,color 130ms ease,background 130ms ease;}",
+    ".dc-cta-btn:active{transform:scale(0.97);}",
+    ".dc-cta-btn.gold{background:linear-gradient(180deg,#FDE047 0%,#F59E0B 100%);border-color:rgba(253,224,71,0.82);color:#1C1304;}",
+    ".dc-cta-btn.full{width:100%;padding:7px 12px;font-size:11.8px;}",
+    ".dc-ghost-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(148,192,82,0.3);border-radius:6px;padding:4px 8px;background:rgba(25,35,26,0.92);color:#C9D7C0;font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;transition:border-color 130ms ease,color 130ms ease,background 130ms ease;}",
     ".dc-ghost-btn:hover{border-color:rgba(196,240,76,0.58);color:#EFF6EA;background:rgba(36,50,37,0.95);}",
     ".dc-paste-row{display:flex;align-items:center;gap:5px;padding:5px 9px 7px;background:rgba(12,18,13,0.95);border-top:1px dashed rgba(150,198,62,0.2);}",
     ".dc-paste-inp{flex:1;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid rgba(150,198,62,0.4);background:#151F16;color:#F1F7EC;font-family:inherit;font-size:11.5px;outline:none;user-select:text;-webkit-user-select:text;}",
     "@media (max-width:768px){.dc-paste-inp{font-size:16px;}}",
-    /* VietQR 20.000đ / 30 ngày Upgrade Panel */
-    ".dc-pay-panel{border-top:1px solid rgba(250,204,21,0.35);padding:10px 11px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,rgba(20,27,18,0.98) 0%,rgba(12,17,13,0.98) 100%);max-height:min(76vh,460px);overflow-y:auto;-webkit-overflow-scrolling:touch;}",
+    /* Dual-Payment VIP Card (Apple Pay / Card $3.99 + VietQR 20.000đ) */
+    ".dc-pay-panel{border-top:1px solid rgba(250,204,21,0.35);padding:10px 11px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,rgba(20,27,18,0.98) 0%,rgba(12,17,13,0.99) 100%);max-height:min(78vh,480px);overflow-y:auto;-webkit-overflow-scrolling:touch;}",
     ".dc-pay-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;}",
     ".dc-pay-title{font-size:12.5px;font-weight:800;color:#FDE047;line-height:1.3;}",
-    ".dc-pay-sub{font-size:10.8px;color:#B9C9AF;margin-top:2px;line-height:1.35;}",
+    ".dc-pay-sub{font-size:10.6px;color:#B9C9AF;margin-top:2px;line-height:1.35;}",
+    ".dc-pay-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:9px;background:rgba(14,20,15,0.96);border:1px solid rgba(156,204,72,0.28);}",
+    ".dc-pay-tab{appearance:none;-webkit-appearance:none;border:1px solid transparent;border-radius:6.5px;padding:5.5px 5px;font-family:inherit;font-size:10.5px;font-weight:700;color:#98AD8E;background:transparent;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background 130ms ease,color 130ms ease,border-color 130ms ease;}",
+    ".dc-pay-tab:hover{color:#E8F3E0;background:rgba(255,255,255,0.04);}",
+    ".dc-pay-tab[data-selected='true']{background:linear-gradient(180deg,rgba(148,204,48,0.26) 0%,rgba(94,142,32,0.22) 100%);color:#EAFFAD;border-color:rgba(202,248,78,0.52);box-shadow:0 1px 4px rgba(0,0,0,0.34);}",
+    /* International Polar / Apple Pay Card */
+    ".dc-intl-card{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:11px;background:linear-gradient(180deg,rgba(23,36,26,0.92) 0%,rgba(15,24,17,0.95) 100%);border:1px solid rgba(163,230,53,0.32);}",
+    ".dc-intl-badges{display:inline-flex;align-items:center;align-self:flex-start;gap:5px;padding:3px 8px;border-radius:99px;background:rgba(217,255,72,0.11);border:1px solid rgba(217,255,72,0.32);color:#E2FA96;font-size:10px;font-weight:700;letter-spacing:0.1px;}",
+    ".dc-intl-badges svg{width:12px;height:12px;flex-shrink:0;display:block;}",
+    ".dc-intl-price{font-size:13px;font-weight:800;color:#F8FCEB;letter-spacing:-0.15px;line-height:1.25;}",
+    ".dc-intl-perks{font-size:10.5px;color:#B8CCB0;line-height:1.4;}",
+    /* VietQR Pane */
+    ".dc-vn-pane{display:flex;flex-direction:column;gap:8px;}",
     ".dc-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px;border-radius:11px;background:rgba(26,36,27,0.85);border:1px solid rgba(150,198,62,0.28);}",
-    ".dc-qr-img{width:178px;height:auto;min-height:178px;border-radius:9px;background:#FFFFFF;padding:5px;display:block;object-fit:contain;}",
+    ".dc-qr-img{width:174px;height:auto;min-height:174px;border-radius:9px;background:#FFFFFF;padding:5px;display:block;object-fit:contain;}",
     ".dc-tx-grid{width:100%;display:flex;flex-direction:column;gap:4px;font-size:11px;color:#D6E5CC;}",
     ".dc-tx-line{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;border-radius:7px;background:rgba(15,22,16,0.85);border:1px solid rgba(150,198,62,0.18);}",
     ".dc-tx-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:800;color:#D9FF48;letter-spacing:0.3px;}",
-    ".dc-poll-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:10.6px;color:#86EFAC;font-weight:600;}",
+    ".dc-poll-row{display:flex;align-items:center;justify-content:center;gap:6px;font-size:10.4px;color:#86EFAC;font-weight:600;text-align:center;line-height:1.3;}",
     "@keyframes dc-pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.35;transform:scale(0.82);}}",
     ".dc-dot-live{width:7px;height:7px;border-radius:50%;background:#4ADE80;animation:dc-pulse 1.3s infinite ease-in-out;flex-shrink:0;}",
     ".dc-pay-actions{display:grid;grid-template-columns:1fr auto;gap:6px;}",
@@ -8378,7 +8877,10 @@
         if (u) return u;
       }
     } catch (_) {}
-    if (typeof NS.EMBEDDED_LOGO_DATA_URL === "string" && NS.EMBEDDED_LOGO_DATA_URL.indexOf("data:image/png;base64,") === 0) {
+    if (
+      typeof NS.EMBEDDED_LOGO_DATA_URL === "string" &&
+      NS.EMBEDDED_LOGO_DATA_URL.indexOf("data:image/png;base64,") === 0
+    ) {
       return NS.EMBEDDED_LOGO_DATA_URL;
     }
     return "";
@@ -8386,7 +8888,7 @@
 
   /**
    * Build official DuckChess Brand Mascot (loads exact `icons/icon128.png` in Extension & Userscript,
-   * with an accurate Emerald Mallard Chess-Pedestal vector SVG fallback — zero yellow rubber duck).
+   * with an accurate Emerald Mallard Chess-Pedestal vector SVG fallback).
    */
   function buildBrandLogoNode(doc) {
     const logoUrl = resolveBrandLogoUrl();
@@ -8402,14 +8904,12 @@
       viewBox: "0 0 64 64",
       fill: "none"
     });
-    // Golden 3-peak crown
     svg.appendChild(
       createSvgEl(doc, "path", {
         d: "M31 12 L29 6 L34 9.5 L37 4.5 L40 9.5 L44.5 6.5 L42.5 12 Z",
         fill: "#F5A623"
       })
     );
-    // Chess pedestal base (green bottom + orange neck + green collar)
     svg.appendChild(
       createSvgEl(doc, "path", {
         d: "M18 59 H48 C48 56 46 54.5 43.5 54.5 H22.5 C20 54.5 18 56 18 59 Z",
@@ -8438,7 +8938,6 @@
         "stroke-width": "2"
       })
     );
-    // Orange breast & lower body
     svg.appendChild(
       createSvgEl(doc, "path", {
         d: "M15 36 C16 42.5 22 45 33 45 H41 C46.5 43 48.5 37.5 47 32 C45.8 28.5 43.2 26.5 41.8 25 H34.5 L24 34 Z",
@@ -8448,7 +8947,6 @@
         "stroke-linejoin": "round"
       })
     );
-    // Emerald Mallard head + white neck ring + yellow-orange bill
     svg.appendChild(
       createSvgEl(doc, "path", {
         d: "M34.5 25 C31.5 21.5 31.5 16 35 13.5 C38.5 11.2 43.2 12.8 45 16.5 L45.8 18.2 L44.2 22.2 C42 22.4 41.2 23.6 41.8 25 Z",
@@ -8479,7 +8977,6 @@
     svg.appendChild(
       createSvgEl(doc, "circle", { cx: "40.5", cy: "16.8", r: "1.4", fill: "#102824" })
     );
-    // Swept Emerald Chess Wing + 4 chessboard diamond squares
     svg.appendChild(
       createSvgEl(doc, "path", {
         d: "M12.5 14 C11.5 21 14 27 18 30.5 C14.5 29.5 13 28 13 28 C14.5 34 18.5 38 24 40 C19 41 15 39.5 13 37 C15 41.5 22 43 29 41.5 C36 40 39.5 34.5 36.5 29 C33.5 24 22 23 12.5 14 Z",
@@ -8499,7 +8996,7 @@
   }
 
   /**
-   * Build crisp Lucide-style inline Vector SVG UI icons (zero emojis, 100% createElementNS).
+   * Build crisp Lucide-style inline Vector SVG UI icons (100% createElementNS).
    */
   function buildUiIconSvg(doc, name) {
     const svg = createSvgEl(doc, "svg", {
@@ -8561,6 +9058,9 @@
       svg.appendChild(createSvgEl(doc, "polygon", { points: "12 2 2 7 12 12 22 7 12 2" }));
       svg.appendChild(createSvgEl(doc, "polyline", { points: "2 12 12 17 22 12" }));
       svg.appendChild(createSvgEl(doc, "polyline", { points: "2 17 12 22 22 17" }));
+    } else if (name === "card") {
+      svg.appendChild(createSvgEl(doc, "rect", { x: "2", y: "5", width: "20", height: "14", rx: "2.5" }));
+      svg.appendChild(createSvgEl(doc, "line", { x1: "2", y1: "10", x2: "22", y2: "10" }));
     }
     return svg;
   }
@@ -8608,7 +9108,7 @@
     const lbl = createEl(doc, "span", "dc-chip-lbl", labelText);
     btn.appendChild(dot);
     btn.appendChild(lbl);
-    return btn;
+    return { btn: btn, lbl: lbl };
   }
 
   function buildOpeningSideTag(doc, side, labelText) {
@@ -8617,9 +9117,10 @@
     const badge = createEl(doc, "span", "dc-piece-icon");
     badge.setAttribute("data-side", side);
     badge.appendChild(buildChessPawnSvg(doc, side));
+    const txt = createEl(doc, "span", null, labelText);
     wrap.appendChild(badge);
-    wrap.appendChild(createEl(doc, "span", null, labelText));
-    return wrap;
+    wrap.appendChild(txt);
+    return { wrap: wrap, txt: txt };
   }
 
   function isRiskyOpeningKey(key, entry) {
@@ -8640,10 +9141,28 @@
     return /alien|bongcloud|dog_gambit/i.test(k);
   }
 
+  function localizeOpeningLabel(key, rawLabel, lang) {
+    if (!key) {
+      return tr("openingAutoDefault", lang);
+    }
+    let s = String(rawLabel || key);
+    if (lang !== "vi") {
+      s = s
+        .replace(" — Bắt Buộc Thí Mã", " — Mandatory Sacrifice")
+        .replace(" — Thí Mã", " — Knight Sacrifice")
+        .replace(" — Tứ Mã", "")
+        .replace(" — Con Rồng Nhanh", "")
+        .replace(" — Con Rồng", "")
+        .replace("Petrov — Phòng thủ Nga", "Petrov Defense")
+        .replace(" — Phòng thủ Hà Lan", "");
+    }
+    return s;
+  }
+
   /**
-   * Normalize `DuckChess.OpeningBook.WHITE_OPENINGS` / `BLACK_OPENINGS` whether defined as an Array or Map/Object.
+   * Normalize `DuckChess.OpeningBook.WHITE_OPENINGS` / `BLACK_OPENINGS` with bilingual labels.
    */
-  function getNormalizedOpenings(side) {
+  function getNormalizedOpenings(side, lang) {
     const book = NS.OpeningBook;
     const raw =
       side === "black"
@@ -8656,33 +9175,48 @@
         const item = raw[i];
         if (!item) continue;
         const key = item.key !== undefined ? String(item.key) : String(item.id || "");
-        const label = String(item.label || item.name || item.title || key || "Mặc định");
-        list.push({ key, label, risky: isRiskyOpeningKey(key, item) });
+        const rawLbl = String(item.label || item.name || item.title || key || "");
+        list.push({
+          key: key,
+          label: localizeOpeningLabel(key, rawLbl, lang),
+          risky: isRiskyOpeningKey(key, item)
+        });
       }
     } else if (raw && typeof raw === "object") {
       const keys = Object.keys(raw);
       if (keys.length > 0) {
         if (raw[""] === undefined) {
-          list.push({ key: "", label: "Mặc định (Tự động tối ưu)", risky: false });
+          list.push({ key: "", label: tr("openingAutoDefault", lang), risky: false });
         }
         for (let i = 0; i < keys.length; i++) {
           const k = keys[i];
           const val = raw[k];
-          const label =
+          const rawLbl =
             typeof val === "string"
               ? val
               : String((val && (val.label || val.name || val.title)) || k);
-          list.push({ key: k, label, risky: isRiskyOpeningKey(k, val) });
+          list.push({
+            key: k,
+            label: localizeOpeningLabel(k, rawLbl, lang),
+            risky: isRiskyOpeningKey(k, val)
+          });
         }
       }
     }
 
     if (list.length === 0) {
-      return side === "black" ? FALLBACK_BLACK_OPENINGS : FALLBACK_WHITE_OPENINGS;
+      const fb = side === "black" ? FALLBACK_BLACK_OPENINGS : FALLBACK_WHITE_OPENINGS;
+      return fb.map(function (it) {
+        return {
+          key: it.key,
+          label: localizeOpeningLabel(it.key, it.label, lang),
+          risky: Boolean(it.risky)
+        };
+      });
     }
 
     if (!list.some(function (x) { return x.key === ""; })) {
-      list.unshift({ key: "", label: "Mặc định (Tự động tối ưu)", risky: false });
+      list.unshift({ key: "", label: tr("openingAutoDefault", lang), risky: false });
     }
     return list;
   }
@@ -8732,16 +9266,39 @@
     return base;
   }
 
-  function humanizeSanVi(san) {
+  function humanizeSan(san, lang) {
     if (!san) return "";
-    const s = String(san).trim();
-    if (/^(Mã|Tượng|Xe|Hậu|Vua|Nhập)/i.test(s)) return s;
-    if (/^O-O-O/i.test(s)) return s.replace(/^O-O-O/, "O-O-O");
-    const first = s.charAt(0);
-    if (PIECE_VI_NAME[first] && s.length >= 2 && /[a-h1-8x]/.test(s.charAt(1))) {
-      return PIECE_VI_NAME[first] + s.slice(1).replace(/[!?]+$/, "");
+    const s = String(san).trim().replace(/[!?]+$/, "");
+
+    // Castling (O-O-O / O-O)
+    const castleLongMatch = s.match(/^(?:O-O-O|0-0-0)([+#])?$/i);
+    if (castleLongMatch) {
+      return tr("castleQueen", lang) + (castleLongMatch[1] || "");
     }
-    return s.replace(/[!?]+$/, "");
+    const castleShortMatch = s.match(/^(?:O-O|0-0)([+#])?$/i);
+    if (castleShortMatch) {
+      return tr("castleKing", lang) + (castleShortMatch[1] || "");
+    }
+
+    // Handle pre-localized Vietnamese SAN strings if passed in
+    const viPieceMatch = s.match(/^(Mã|Tượng|Xe|Hậu|Vua)\s+(.+)$/i);
+    if (viPieceMatch) {
+      const viMap = {
+        "mã": "pieceN",
+        "tượng": "pieceB",
+        "xe": "pieceR",
+        "hậu": "pieceQ",
+        "vua": "pieceK"
+      };
+      const pk = viMap[viPieceMatch[1].toLowerCase()];
+      if (pk) return tr(pk, lang) + " " + viPieceMatch[2];
+    }
+
+    const first = s.charAt(0);
+    if (PIECE_KEY_MAP[first] && s.length >= 2 && /[a-h1-8x]/.test(s.charAt(1))) {
+      return tr(PIECE_KEY_MAP[first], lang) + " " + s.slice(1);
+    }
+    return s;
   }
 
   function categoryPrefix(cat) {
@@ -8753,28 +9310,115 @@
     return "\u2605 ";
   }
 
-  function formatPrimaryMoveLine(topSuggestion) {
-    if (!topSuggestion || !topSuggestion.move) return "Đang đồng bộ bàn cờ...";
+  function localizeDynamicReason(rawReason, lang, category) {
+    if (!rawReason) {
+      if (String(category || "").toUpperCase() === "BRILLIANT") {
+        return tr("catBrilliant", lang);
+      }
+      return "";
+    }
+    const s = String(rawReason).trim();
+    if (lang === "vi") return s;
+
+    if (/^Sách khai cuộc:\s*/i.test(s)) {
+      const bookName = localizeOpeningLabel(
+        "book",
+        s.replace(/^Sách khai cuộc:\s*/i, ""),
+        "en"
+      );
+      return tr("catBook", "en") + ": " + bookName;
+    }
+    if (/^Chỉ dẫn Alien Gambit/i.test(s)) {
+      return "Alien Gambit Guide";
+    }
+    const alienSacMatch = s.match(/^Alien Gambit\s*·\s*Bắt buộc thí Mã\s+([a-h][1-8]!*)/i);
+    if (alienSacMatch) {
+      return "Alien Gambit \u00B7 " + tr("catBrilliant", "en") + " Knight Sacrifice " + alienSacMatch[1];
+    }
+    if (/Thí quân chính xác tạo ưu thế quyết định/i.test(s)) {
+      return tr("catBrilliant", "en") + " \u00B7 Decisive tactical sacrifice";
+    }
+    if (/Thí quân thiên tài cứu ván cờ/i.test(s)) {
+      return tr("catBrilliant", "en") + " \u00B7 Game-saving sacrifice";
+    }
+    if (/Thí quân chính xác tạo ưu thế thắng lợi/i.test(s)) {
+      return tr("catBrilliant", "en") + " \u00B7 Winning tactical sacrifice";
+    }
+    if (/Hy sinh buộc, gần như ngang nước máy tốt nhất/i.test(s)) {
+      return tr("catBrilliant", "en") + " \u00B7 Forcing tactical sacrifice";
+    }
+    const matePremoveMatch = s.match(/^Premove\s+(\S+)\s*·\s*chiếu hết sau mọi nước đáp/i);
+    if (matePremoveMatch) {
+      return "Premove " + matePremoveMatch[1] + " \u00B7 checkmate against any reply";
+    }
+    const forcedPremoveMatch = s.match(/^Premove sau nước bắt buộc\s+(.+)$/i);
+    if (forcedPremoveMatch) {
+      return "Premove after forced " + forcedPremoveMatch[1];
+    }
+    if (/^(?:Gợi ý )?Premove an toàn$/i.test(s)) {
+      return "Safe premove ready";
+    }
+    return localizeOpeningLabel("book", s, "en");
+  }
+
+  function localizeDynamicStatus(rawStatus, lang) {
+    if (!rawStatus) return "";
+    const s = String(rawStatus).trim();
+    if (/^Hãy mở bàn cờ/i.test(s)) {
+      return tr("statusOpenBoardHint", lang);
+    }
+    if (/^Đang tính nước tối ưu/i.test(s)) {
+      return tr("statusCalculating", lang);
+    }
+    if (/^Lượt đối thủ/i.test(s)) {
+      return tr("statusWaitingOpponent", lang);
+    }
+    if (lang === "vi") return s;
+
+    if (/Độ sâu d(\d+)/i.test(s)) {
+      return s.replace(/Độ sâu d(\d+)/i, "Depth d$1");
+    }
+    if (/^Chiếu hết\s*·\s*Đen thắng!?/i.test(s)) {
+      return "Checkmate \u00B7 Black wins!";
+    }
+    if (/^Chiếu hết\s*·\s*Trắng thắng!?/i.test(s)) {
+      return "Checkmate \u00B7 White wins!";
+    }
+    if (/^Ván cờ hòa/i.test(s)) {
+      return "Draw (Stalemate)";
+    }
+    if (/^(?:Gợi ý )?Premove an toàn$/i.test(s)) {
+      return "Safe premove ready";
+    }
+    return s;
+  }
+
+  function formatPrimaryMoveLine(topSuggestion, lang) {
+    if (!topSuggestion || !topSuggestion.move) return tr("statusReady", lang);
     const cat = String(topSuggestion.category || "BEST").toUpperCase();
     const prefix = categoryPrefix(cat);
     const arrow = formatUciArrow(topSuggestion.move);
 
     if (cat === "BOOK" && topSuggestion.reason) {
-      const shortBook = String(topSuggestion.reason)
-        .replace(/^Sách khai cuộc:\s*/i, "")
-        .split("(")[0]
-        .trim();
-      if (shortBook && shortBook.length <= 20) {
+      const shortBook = localizeOpeningLabel(
+        "book",
+        String(topSuggestion.reason)
+          .replace(/^(?:Sách khai cuộc|Opening Book|Book Move):\s*/i, "")
+          .split("(")[0]
+          .trim(),
+        lang
+      );
+      if (shortBook && shortBook.length <= 22) {
         return prefix + shortBook + " \u00B7 " + arrow;
       }
     }
 
-    const readable = humanizeSanVi(topSuggestion.san || topSuggestion.move);
+    const readable = humanizeSan(topSuggestion.san || topSuggestion.move, lang);
     return arrow ? prefix + readable + " \u00B7 " + arrow : prefix + readable;
   }
 
-  function formatBubbleShortMove(topSuggestion, showArrows) {
-    if (!showArrows) return "Ẩn";
+  function formatBubbleShortMove(topSuggestion, showArrows, lang) {
+    if (!showArrows) return lang === "vi" ? "Ẩn" : "Off";
     if (!topSuggestion || !topSuggestion.move) return "Duck";
     const raw = String(topSuggestion.san || topSuggestion.move).trim();
     const cat = String(topSuggestion.category || "").toUpperCase();
@@ -8791,6 +9435,13 @@
     this._doc = (opts.mountTarget && opts.mountTarget.ownerDocument) || document;
     this._mountTarget =
       opts.mountTarget || this._doc.documentElement || this._doc.body;
+    this._authService =
+      opts.authService ||
+      opts.authQuota ||
+      (root &&
+        root.__DUCKCHESS_UNIVERSAL_CONTROLLER__ &&
+        root.__DUCKCHESS_UNIVERSAL_CONTROLLER__.authQuota) ||
+      null;
     this._onSettingsChange = typeof opts.onSettingsChange === "function" ? opts.onSettingsChange : null;
     this._onSync =
       typeof opts.onSync === "function"
@@ -8804,6 +9455,8 @@
     this._onOpenUpgrade = typeof opts.onOpenUpgrade === "function" ? opts.onOpenUpgrade : null;
     this._onCloseUpgrade = typeof opts.onCloseUpgrade === "function" ? opts.onCloseUpgrade : null;
     this._onCheckPayment = typeof opts.onCheckPayment === "function" ? opts.onCheckPayment : null;
+    this._onInternationalCheckout =
+      typeof opts.onInternationalCheckout === "function" ? opts.onInternationalCheckout : null;
     this._enableShortcuts = opts.enableShortcuts !== false;
 
     const initialSettings =
@@ -8814,6 +9467,7 @@
 
     this._panelOpen = false;
     this._pasteDrawerOpen = false;
+    this._userPickedPayMode = null; // null (auto by lang / recommendedPaymentProvider) | "intl" | "vn"
     this._vipCelebrationUntil = 0;
     this._lastQrUrl = "";
     this._searchQuery = "";
@@ -8833,8 +9487,36 @@
     return new FloatingHud(options);
   };
 
+  FloatingHud.prototype._getLang = function _getLang() {
+    return resolveEffectiveLang(this._settings && this._settings.lang);
+  };
+
+  FloatingHud.prototype._getAuthService = function _getAuthService() {
+    if (this._authService) return this._authService;
+    const ctrl = root && root.__DUCKCHESS_UNIVERSAL_CONTROLLER__;
+    if (ctrl && ctrl.authQuota) {
+      this._authService = ctrl.authQuota;
+      return ctrl.authQuota;
+    }
+    return null;
+  };
+
+  FloatingHud.prototype._resolveActivePayMode = function _resolveActivePayMode(lang, aq) {
+    if (this._userPickedPayMode === "intl" || this._userPickedPayMode === "vn") {
+      return this._userPickedPayMode;
+    }
+    if (
+      lang === "en" ||
+      (aq && aq.recommendedPaymentProvider === "polar" && lang !== "vi")
+    ) {
+      return "intl";
+    }
+    return "vn";
+  };
+
   FloatingHud.prototype._buildDom = function _buildDom() {
     const doc = this._doc;
+    const lang = this._getLang();
 
     let host = doc.getElementById(HOST_ID);
     if (!host) {
@@ -8869,55 +9551,58 @@
     const midCol = createEl(doc, "div", "dc-mid");
     const row1 = createEl(doc, "div", "dc-row1");
     this._evalBadgeEl = createEl(doc, "span", "dc-eval-pill", "0.0");
-    this._mainMoveEl = createEl(doc, "span", "dc-move-main", "Sẵn sàng theo dõi");
+    this._mainMoveEl = createEl(doc, "span", "dc-move-main", tr("statusReady", lang));
     this._sideTagEl = createEl(doc, "span", "dc-side-tag");
     this._sideTagSide = "";
-    this._setHeaderSideBadge("white");
+    this._sideTagLang = "";
+    this._setHeaderSideBadge("white", lang);
     row1.appendChild(this._evalBadgeEl);
     row1.appendChild(this._mainMoveEl);
     row1.appendChild(this._sideTagEl);
 
     const row2Wrap = createEl(doc, "div", "dc-row2-wrap");
+    const normMeta = getSpeedMeta("normal", lang);
     this._quickSpeedBtn = createEl(doc, "button", "dc-speed-pill");
     this._quickSpeedBtn.type = "button";
     this._quickSpeedBtn.setAttribute("data-action", "cycle-speed");
-    setIconLabelContent(doc, this._quickSpeedBtn, SPEED_MODE_META.normal.icon, SPEED_MODE_META.normal.pillLabel);
-    this._subLineEl = createEl(doc, "div", "dc-row2", "Tự động nhận diện bàn cờ Chess.com & Lichess");
+    setIconLabelContent(doc, this._quickSpeedBtn, normMeta.icon, normMeta.pillLabel);
+    this._subLineEl = createEl(doc, "div", "dc-row2", tr("statusOpenBoardHint", lang));
     row2Wrap.appendChild(this._quickSpeedBtn);
     row2Wrap.appendChild(this._subLineEl);
     midCol.appendChild(row1);
     midCol.appendChild(row2Wrap);
 
-    // Right button cluster (4 crisp SVG icon buttons — never clips on 360px screens)
+    // Right button cluster: compact VI/EN language switch + 4 crisp vector SVG icon buttons
     const actions = createEl(doc, "div", "dc-actions");
+
+    this._btnLang = createEl(doc, "button", "dc-icon-btn dc-lang-btn", lang.toUpperCase());
+    this._btnLang.type = "button";
+    this._btnLang.setAttribute("data-action", "toggle-lang");
+    this._btnLang.setAttribute("data-lang", lang);
+    this._btnLang.title = tr("langSwitchTitle", lang);
+    this._btnLang.setAttribute("aria-label", tr("langSwitchTitle", lang));
+
     this._btnArrows = createEl(doc, "button", "dc-btn");
     this._btnArrows.type = "button";
-    this._btnArrows.title = "Bật/tắt mũi tên gợi ý (Alt+A)";
-    this._btnArrows.setAttribute("aria-label", "Bật/tắt mũi tên gợi ý (Alt+A)");
     this._btnArrows.setAttribute("data-action", "toggle-arrows");
     setButtonIcon(doc, this._btnArrows, "eye");
 
     this._btnSync = createEl(doc, "button", "dc-btn");
     this._btnSync.type = "button";
-    this._btnSync.title = "Đồng bộ & phân tích lại ngay (Alt+R)";
-    this._btnSync.setAttribute("aria-label", "Đồng bộ & phân tích lại ngay (Alt+R)");
     this._btnSync.setAttribute("data-action", "sync");
     setButtonIcon(doc, this._btnSync, "sync");
 
     this._btnGear = createEl(doc, "button", "dc-btn");
     this._btnGear.type = "button";
-    this._btnGear.title = "Cài đặt nhanh";
-    this._btnGear.setAttribute("aria-label", "Cài đặt nhanh");
     this._btnGear.setAttribute("data-action", "settings");
     setButtonIcon(doc, this._btnGear, "settings");
 
     this._btnCollapse = createEl(doc, "button", "dc-btn");
     this._btnCollapse.type = "button";
-    this._btnCollapse.title = "Thu gọn thành bong bóng (Alt+H)";
-    this._btnCollapse.setAttribute("aria-label", "Thu gọn thành bong bóng (Alt+H)");
     this._btnCollapse.setAttribute("data-action", "collapse");
     setButtonIcon(doc, this._btnCollapse, "minus");
 
+    actions.appendChild(this._btnLang);
     actions.appendChild(this._btnArrows);
     actions.appendChild(this._btnSync);
     actions.appendChild(this._btnGear);
@@ -8927,10 +9612,10 @@
     this._pillEl.appendChild(midCol);
     this._pillEl.appendChild(actions);
 
-    // 2. Quota & Account Strip + Manual Paste Fallback + VietQR 20k Panel + Quick Settings Panel
-    this._quotaWrapEl = this._buildQuotaSection(doc);
-    this._payPanelEl = this._buildPayPanel(doc);
-    this._panelEl = this._buildSettingsPanel(doc);
+    // 2. Auth/Quota Strip + Dual-Payment VIP Card + Quick Settings Panel
+    this._quotaWrapEl = this._buildQuotaSection(doc, lang);
+    this._payPanelEl = this._buildPayPanel(doc, lang);
+    this._panelEl = this._buildSettingsPanel(doc, lang);
 
     this._cardEl.appendChild(this._pillEl);
     this._cardEl.appendChild(this._quotaWrapEl);
@@ -8957,51 +9642,55 @@
     shadow.appendChild(this.hudRoot);
   };
 
-  FloatingHud.prototype._setHeaderSideBadge = function _setHeaderSideBadge(side) {
+  FloatingHud.prototype._setHeaderSideBadge = function _setHeaderSideBadge(side, langOverride) {
     const normalized = side === "black" ? "black" : "white";
-    if (this._sideTagSide === normalized) return;
+    const lang = langOverride || this._getLang();
+    if (this._sideTagSide === normalized && this._sideTagLang === lang) return;
     this._sideTagSide = normalized;
+    this._sideTagLang = lang;
     const doc = this._doc;
     while (this._sideTagEl.firstChild) this._sideTagEl.removeChild(this._sideTagEl.firstChild);
     this._sideTagEl.setAttribute("data-side", normalized);
     this._sideTagEl.appendChild(buildChessPawnSvg(doc, normalized));
-    this._sideTagEl.appendChild(createEl(doc, "span", null, normalized === "black" ? "Đen" : "Trắng"));
+    this._sideTagEl.appendChild(
+      createEl(doc, "span", null, tr(normalized === "black" ? "sideBlack" : "sideWhite", lang))
+    );
   };
 
-  FloatingHud.prototype._buildSettingsPanel = function _buildSettingsPanel(doc) {
+  FloatingHud.prototype._buildSettingsPanel = function _buildSettingsPanel(doc, lang) {
     const panel = createEl(doc, "div", "dc-panel dc-hidden");
     const body = createEl(doc, "div", "dc-panel-body dc-scroll");
 
     // =========================================================================
-    // GROUP 1: Cấu hình Engine (Tốc độ đi cờ + Sức mạnh Engine ELO + Chế độ gợi ý)
+    // GROUP 1: Engine Configuration (Move Speed + Engine Strength ELO + Hint Mode)
     // =========================================================================
     const engineGroup = createEl(doc, "div", "dc-group");
+    this._groupEngineHdrEl = createEl(doc, "div", "dc-group-hdr", tr("groupEngine", lang));
+    engineGroup.appendChild(this._groupEngineHdrEl);
 
-    // 1A. Thinking Speed Selector (Nhanh · Bình thường · Chậm)
+    // 1A. Move Speed Selector (Fast · Balanced · Deep)
     const speedSec = createEl(doc, "div", "dc-sec");
     const speedHdr = createEl(doc, "div", "dc-lbl-row");
-    speedHdr.appendChild(createEl(doc, "span", null, "Tốc độ đi cờ"));
-    this._speedHintEl = createEl(doc, "span", "dc-val-highlight", SPEED_MODE_META.normal.shortDesc);
+    this._speedLabelEl = createEl(doc, "span", null, tr("speedLabel", lang));
+    speedHdr.appendChild(this._speedLabelEl);
+    this._speedHintEl = createEl(doc, "span", "dc-val-highlight", tr("speedNormalHint", lang));
     speedHdr.appendChild(this._speedHintEl);
 
     const speedSeg = createEl(doc, "div", "dc-seg-3");
     this._speedFastBtn = createEl(doc, "button", "dc-seg-btn");
     this._speedFastBtn.type = "button";
     this._speedFastBtn.setAttribute("data-speedmode", "fast");
-    this._speedFastBtn.setAttribute("aria-label", SPEED_MODE_META.fast.tooltip);
-    setIconLabelContent(doc, this._speedFastBtn, SPEED_MODE_META.fast.icon, SPEED_MODE_META.fast.label);
+    setIconLabelContent(doc, this._speedFastBtn, "bolt", tr("speedFast", lang));
 
     this._speedNormalBtn = createEl(doc, "button", "dc-seg-btn");
     this._speedNormalBtn.type = "button";
     this._speedNormalBtn.setAttribute("data-speedmode", "normal");
-    this._speedNormalBtn.setAttribute("aria-label", SPEED_MODE_META.normal.tooltip);
-    setIconLabelContent(doc, this._speedNormalBtn, SPEED_MODE_META.normal.icon, SPEED_MODE_META.normal.label);
+    setIconLabelContent(doc, this._speedNormalBtn, "gauge", tr("speedNormal", lang));
 
     this._speedSlowBtn = createEl(doc, "button", "dc-seg-btn");
     this._speedSlowBtn.type = "button";
     this._speedSlowBtn.setAttribute("data-speedmode", "slow");
-    this._speedSlowBtn.setAttribute("aria-label", SPEED_MODE_META.slow.tooltip);
-    setIconLabelContent(doc, this._speedSlowBtn, SPEED_MODE_META.slow.icon, SPEED_MODE_META.slow.label);
+    setIconLabelContent(doc, this._speedSlowBtn, "layers", tr("speedSlow", lang));
 
     speedSeg.appendChild(this._speedFastBtn);
     speedSeg.appendChild(this._speedNormalBtn);
@@ -9012,7 +9701,8 @@
     // 1B. ELO Slider (800 -> 3200)
     const eloSec = createEl(doc, "div", "dc-sec");
     const eloRow = createEl(doc, "div", "dc-lbl-row");
-    eloRow.appendChild(createEl(doc, "span", null, "Sức mạnh Engine (ELO)"));
+    this._eloTitleEl = createEl(doc, "span", null, tr("eloTitle", lang));
+    eloRow.appendChild(this._eloTitleEl);
     this._eloLabelEl = createEl(doc, "span", "dc-val-highlight", "2600");
     eloRow.appendChild(this._eloLabelEl);
 
@@ -9021,23 +9711,24 @@
     this._eloSliderEl.min = "800";
     this._eloSliderEl.max = "3200";
     this._eloSliderEl.step = "50";
-    this._eloSliderEl.setAttribute("aria-label", "Sức mạnh Engine (ELO)");
+    this._eloSliderEl.setAttribute("aria-label", tr("eloTitle", lang));
 
     eloSec.appendChild(eloRow);
     eloSec.appendChild(this._eloSliderEl);
 
-    // 1C. Side Mode Segmented Switch
+    // 1C. Hint Mode Segmented Switch (My Turn / Both Sides)
     const modeSec = createEl(doc, "div", "dc-sec");
     const modeHdr = createEl(doc, "div", "dc-lbl-row");
-    modeHdr.appendChild(createEl(doc, "span", null, "Chế độ gợi ý"));
+    this._sideModeTitleEl = createEl(doc, "span", null, tr("sideModeLabel", lang));
+    modeHdr.appendChild(this._sideModeTitleEl);
     modeSec.appendChild(modeHdr);
 
     const seg = createEl(doc, "div", "dc-seg");
-    this._segMyTurnBtn = createEl(doc, "button", "dc-seg-btn", "Theo phe mình");
+    this._segMyTurnBtn = createEl(doc, "button", "dc-seg-btn", tr("sideModeMine", lang));
     this._segMyTurnBtn.type = "button";
     this._segMyTurnBtn.setAttribute("data-sidemode", "my_turn");
 
-    this._segBothBtn = createEl(doc, "button", "dc-seg-btn", "Cả 2 bên");
+    this._segBothBtn = createEl(doc, "button", "dc-seg-btn", tr("sideModeBoth", lang));
     this._segBothBtn.type = "button";
     this._segBothBtn.setAttribute("data-sidemode", "both");
 
@@ -9050,61 +9741,68 @@
     engineGroup.appendChild(modeSec);
 
     // =========================================================================
-    // GROUP 2: Tủ sách Khai cuộc (Tìm kiếm + Trắng sáng / Đen tối viền sáng)
+    // GROUP 2: Opening Repertoire (Quick Search + White / Black Selectors)
     // =========================================================================
     const openGroup = createEl(doc, "div", "dc-group");
     const openSec = createEl(doc, "div", "dc-sec");
     const openHdr = createEl(doc, "div", "dc-lbl-row");
-    openHdr.appendChild(createEl(doc, "span", null, "Tủ sách Khai cuộc"));
+    this._groupOpeningHdrEl = createEl(doc, "span", null, tr("groupOpening", lang));
+    openHdr.appendChild(this._groupOpeningHdrEl);
     openSec.appendChild(openHdr);
 
     this._searchInputEl = createEl(doc, "input", "dc-search");
     this._searchInputEl.type = "text";
-    this._searchInputEl.placeholder = "Tìm khai cuộc: London, Alien, Sicilian...";
+    this._searchInputEl.placeholder = tr("openingSearchPlaceholder", lang);
     this._searchInputEl.autocomplete = "off";
     this._searchInputEl.spellcheck = false;
-    this._searchInputEl.setAttribute("aria-label", "Tìm kiếm khai cuộc");
+    this._searchInputEl.setAttribute("aria-label", tr("groupOpening", lang));
     openSec.appendChild(this._searchInputEl);
 
     this._searchResultsEl = createEl(doc, "div", "dc-filter-results dc-scroll dc-hidden");
     openSec.appendChild(this._searchResultsEl);
 
     const whiteRow = createEl(doc, "div", "dc-open-row");
-    whiteRow.appendChild(buildOpeningSideTag(doc, "white", "Trắng"));
+    const whiteTag = buildOpeningSideTag(doc, "white", tr("sideWhite", lang));
+    this._whiteSideTagTxtEl = whiteTag.txt;
+    whiteRow.appendChild(whiteTag.wrap);
     this._whiteSelectEl = createEl(doc, "select", "dc-select");
-    this._whiteSelectEl.setAttribute("aria-label", "Khai cuộc quân Trắng");
+    this._whiteSelectEl.setAttribute("aria-label", tr("sideWhite", lang));
     whiteRow.appendChild(this._whiteSelectEl);
     openSec.appendChild(whiteRow);
 
     const blackRow = createEl(doc, "div", "dc-open-row");
-    blackRow.appendChild(buildOpeningSideTag(doc, "black", "Đen"));
+    const blackTag = buildOpeningSideTag(doc, "black", tr("sideBlack", lang));
+    this._blackSideTagTxtEl = blackTag.txt;
+    blackRow.appendChild(blackTag.wrap);
     this._blackSelectEl = createEl(doc, "select", "dc-select");
-    this._blackSelectEl.setAttribute("aria-label", "Khai cuộc quân Đen");
+    this._blackSelectEl.setAttribute("aria-label", tr("sideBlack", lang));
     blackRow.appendChild(this._blackSelectEl);
     openSec.appendChild(blackRow);
 
-    this._warningBannerEl = createEl(
-      doc,
-      "div",
-      "dc-warn dc-hidden",
-      "\u26A0 Cảnh báo Gambit Mạo Hiểm / Troll: Khai cuộc đang chọn chủ động thí quân hoặc đi Vua sớm — cân nhắc kỹ khi đấu xếp hạng!"
-    );
+    this._warningBannerEl = createEl(doc, "div", "dc-warn dc-hidden", "");
     openSec.appendChild(this._warningBannerEl);
     openGroup.appendChild(openSec);
 
     // =========================================================================
-    // GROUP 3: Hiển thị trên bàn cờ (3 Toggle có đèn trạng thái + Độ đậm mũi tên)
+    // GROUP 3: Board Overlays (3 Stateful Toggle Chips + Arrow Opacity)
     // =========================================================================
     const dispGroup = createEl(doc, "div", "dc-group");
     const dispSec = createEl(doc, "div", "dc-sec");
     const dispHdr = createEl(doc, "div", "dc-lbl-row");
-    dispHdr.appendChild(createEl(doc, "span", null, "Hiển thị trên bàn cờ"));
+    this._groupDisplayHdrEl = createEl(doc, "span", null, tr("groupDisplay", lang));
+    dispHdr.appendChild(this._groupDisplayHdrEl);
     dispSec.appendChild(dispHdr);
 
     const toggles = createEl(doc, "div", "dc-toggles");
-    this._chipArrows = buildToggleChip(doc, "Mũi tên");
-    this._chipEval = buildToggleChip(doc, "Thanh Eval");
-    this._chipPremove = buildToggleChip(doc, "Gợi ý Premove");
+    const chipA = buildToggleChip(doc, tr("chipArrows", lang));
+    const chipE = buildToggleChip(doc, tr("chipEval", lang));
+    const chipP = buildToggleChip(doc, tr("chipPremove", lang));
+    this._chipArrows = chipA.btn;
+    this._chipArrowsLbl = chipA.lbl;
+    this._chipEval = chipE.btn;
+    this._chipEvalLbl = chipE.lbl;
+    this._chipPremove = chipP.btn;
+    this._chipPremoveLbl = chipP.lbl;
     toggles.appendChild(this._chipArrows);
     toggles.appendChild(this._chipEval);
     toggles.appendChild(this._chipPremove);
@@ -9112,7 +9810,8 @@
 
     const opSec = createEl(doc, "div", "dc-sec");
     const opRow = createEl(doc, "div", "dc-lbl-row");
-    opRow.appendChild(createEl(doc, "span", null, "Độ đậm mũi tên"));
+    this._opacityTitleEl = createEl(doc, "span", null, tr("opacityLabel", lang));
+    opRow.appendChild(this._opacityTitleEl);
     this._opacityLabelEl = createEl(doc, "span", "dc-val-highlight", "88%");
     opRow.appendChild(this._opacityLabelEl);
 
@@ -9121,7 +9820,7 @@
     this._opacitySliderEl.min = "25";
     this._opacitySliderEl.max = "100";
     this._opacitySliderEl.step = "1";
-    this._opacitySliderEl.setAttribute("aria-label", "Độ đậm mũi tên");
+    this._opacitySliderEl.setAttribute("aria-label", tr("opacityLabel", lang));
     opSec.appendChild(opRow);
     opSec.appendChild(this._opacitySliderEl);
 
@@ -9133,29 +9832,24 @@
     body.appendChild(dispGroup);
 
     // =========================================================================
-    // PINNED FOOTER: Thẻ tài khoản đồng bộ + Phím tắt (không bao giờ bị cắt lửng)
+    // PINNED FOOTER: Sticky Account Card + Keyboard Shortcuts
     // =========================================================================
     const foot = createEl(doc, "div", "dc-panel-foot");
-    this._acctBoxEl = createEl(doc, "div", "dc-acct-box dc-hidden");
+    this._acctBoxEl = createEl(doc, "div", "dc-acct-box");
     const acctMeta = createEl(doc, "div", "dc-acct-meta");
-    this._acctNameEl = createEl(doc, "div", "dc-acct-name", "Chưa đăng nhập");
-    this._acctSubEl = createEl(doc, "div", "dc-acct-sub", "Tài khoản đồng bộ");
+    this._acctNameEl = createEl(doc, "div", "dc-acct-name", tr("acctGuestName", lang));
+    this._acctSubEl = createEl(doc, "div", "dc-acct-sub", tr("acctGuestSub", lang));
     acctMeta.appendChild(this._acctNameEl);
     acctMeta.appendChild(this._acctSubEl);
-    this._btnLogout = createEl(doc, "button", "dc-ghost-btn", "Đăng xuất");
+    this._btnLogout = createEl(doc, "button", "dc-ghost-btn", tr("acctSignInBtn", lang));
     this._btnLogout.type = "button";
     this._acctBoxEl.appendChild(acctMeta);
     this._acctBoxEl.appendChild(this._btnLogout);
 
-    const shortcutsEl = createEl(
-      doc,
-      "div",
-      "dc-shortcuts",
-      "Alt+A: Mũi tên \u00B7 Alt+S: Tốc độ \u00B7 Alt+H: Thu gọn \u00B7 Alt+R: Đồng bộ"
-    );
+    this._shortcutsEl = createEl(doc, "div", "dc-shortcuts", tr("shortcutsFooter", lang));
 
     foot.appendChild(this._acctBoxEl);
-    foot.appendChild(shortcutsEl);
+    foot.appendChild(this._shortcutsEl);
 
     panel.appendChild(body);
     panel.appendChild(foot);
@@ -9163,99 +9857,183 @@
     return panel;
   };
 
-  FloatingHud.prototype._buildQuotaSection = function _buildQuotaSection(doc) {
+  FloatingHud.prototype._buildQuotaSection = function _buildQuotaSection(doc, lang) {
     const wrap = createEl(doc, "div", "dc-hidden");
 
-    // Main quota bar
-    this._quotaBarEl = createEl(doc, "div", "dc-quota-bar");
-    this._quotaLeftEl = createEl(doc, "div", "dc-quota-left", "\uD83D\uDD11 Đăng nhập tài khoản");
+    // 1. Clean Guest Sign-In Card (shown when unauthenticated — never overflows narrow mobile screens)
+    this._guestAuthCardEl = createEl(doc, "div", "dc-auth-card dc-hidden");
+    this._guestAuthTitleEl = createEl(doc, "div", "dc-auth-title", tr("authCardTitle", lang));
+    this._guestAuthDescEl = createEl(doc, "div", "dc-auth-desc", tr("authCardDesc", lang));
+    const guestActions = createEl(doc, "div", "dc-auth-actions");
+    this._btnGuestLogin = createEl(doc, "button", "dc-cta-btn full", tr("authGoogleBtn", lang));
+    this._btnGuestLogin.type = "button";
+    this._btnGuestLogin.setAttribute("data-action", "auth-login");
+    this._btnGuestTokenToggle = createEl(doc, "button", "dc-auth-link", tr("authTokenToggle", lang));
+    this._btnGuestTokenToggle.type = "button";
+    this._btnGuestTokenToggle.setAttribute("data-action", "toggle-token-paste");
+    guestActions.appendChild(this._btnGuestLogin);
+    guestActions.appendChild(this._btnGuestTokenToggle);
+    this._guestAuthCardEl.appendChild(this._guestAuthTitleEl);
+    this._guestAuthCardEl.appendChild(this._guestAuthDescEl);
+    this._guestAuthCardEl.appendChild(guestActions);
 
+    // 2. Daily Quota Exhausted Strip (shown when authenticated & daily free games used)
+    this._quotaBarEl = createEl(doc, "div", "dc-quota-bar dc-hidden");
+    this._quotaLeftEl = createEl(
+      doc,
+      "div",
+      "dc-quota-left",
+      tr("quotaFreeExhausted", lang, { limit: 5 })
+    );
     const rightBtns = createEl(doc, "div", "dc-inline-row");
-    this._btnPrimaryQuota = createEl(doc, "button", "dc-cta-btn", "\uD83D\uDD11 Đăng nhập Google");
+    this._btnPrimaryQuota = createEl(doc, "button", "dc-cta-btn gold", tr("quotaUnlockVipBtn", lang));
     this._btnPrimaryQuota.type = "button";
-    this._btnSecondaryQuota = createEl(doc, "button", "dc-ghost-btn", "Dán mã");
+    this._btnSecondaryQuota = createEl(doc, "button", "dc-ghost-btn dc-hidden", "");
     this._btnSecondaryQuota.type = "button";
     rightBtns.appendChild(this._btnPrimaryQuota);
     rightBtns.appendChild(this._btnSecondaryQuota);
-
     this._quotaBarEl.appendChild(this._quotaLeftEl);
     this._quotaBarEl.appendChild(rightBtns);
 
-    // iOS Safari manual token paste drawer
+    // 3. iOS Safari manual session-code paste drawer
     this._pasteRowEl = createEl(doc, "div", "dc-paste-row dc-hidden");
     this._pasteInpEl = createEl(doc, "input", "dc-paste-inp");
     this._pasteInpEl.type = "text";
-    this._pasteInpEl.placeholder = "Dán mã đăng nhập 64 ký tự...";
+    this._pasteInpEl.placeholder = tr("authTokenPlaceholder", lang);
     this._pasteInpEl.autocomplete = "off";
     this._pasteInpEl.spellcheck = false;
-    this._btnApplyPaste = createEl(doc, "button", "dc-cta-btn", "Xác nhận");
+    this._btnApplyPaste = createEl(doc, "button", "dc-cta-btn", tr("authTokenApply", lang));
     this._btnApplyPaste.type = "button";
     this._pasteRowEl.appendChild(this._pasteInpEl);
     this._pasteRowEl.appendChild(this._btnApplyPaste);
 
-    // Error strip
+    // 4. Error strip
     this._errStripEl = createEl(doc, "div", "dc-err-strip dc-hidden");
     this._errTextEl = createEl(doc, "span", null, "");
-    this._btnRetryQuota = createEl(doc, "button", "dc-ghost-btn", "Thử lại");
+    this._btnRetryQuota = createEl(doc, "button", "dc-ghost-btn", lang === "vi" ? "Thử lại" : "Retry");
     this._btnRetryQuota.type = "button";
     this._errStripEl.appendChild(this._errTextEl);
     this._errStripEl.appendChild(this._btnRetryQuota);
 
+    wrap.appendChild(this._guestAuthCardEl);
     wrap.appendChild(this._quotaBarEl);
     wrap.appendChild(this._pasteRowEl);
     wrap.appendChild(this._errStripEl);
     return wrap;
   };
 
-  FloatingHud.prototype._buildPayPanel = function _buildPayPanel(doc) {
-    const pay = createEl(doc, "div", "dc-pay-panel dc-scroll dc-hidden");
+  FloatingHud.prototype._buildPayPanel = function _buildPayPanel(doc, lang) {
+    const pay = createEl(doc, "div", "dc-pay-panel dc-pay-card dc-scroll dc-hidden");
 
+    // Header
     const hdr = createEl(doc, "div", "dc-pay-hdr");
     const hdrText = createEl(doc, "div");
-    this._payTitleEl = createEl(doc, "div", "dc-pay-title", "\uD83D\uDC51 Mở khóa VIP — 20.000đ / 30 ngày");
-    this._paySubEl = createEl(
-      doc,
-      "div",
-      "dc-pay-sub",
-      "Quét mã VietQR bằng bất kỳ App Ngân hàng / MoMo — tự động kích hoạt sau 3–5 giây!"
-    );
+    this._payTitleEl = createEl(doc, "div", "dc-pay-title", tr("payVipTitleNormal", lang));
+    this._paySubEl = createEl(doc, "div", "dc-pay-sub", tr("payVipDescIntl", lang, { limit: 5 }));
     hdrText.appendChild(this._payTitleEl);
     hdrText.appendChild(this._paySubEl);
 
     this._btnClosePay = createEl(doc, "button", "dc-close-btn");
     this._btnClosePay.type = "button";
-    this._btnClosePay.title = "Đóng bảng nâng cấp";
-    this._btnClosePay.setAttribute("aria-label", "Đóng bảng nâng cấp");
+    this._btnClosePay.setAttribute("data-action", "close-pay");
     setButtonIcon(doc, this._btnClosePay, "close");
     hdr.appendChild(hdrText);
     hdr.appendChild(this._btnClosePay);
 
+    // 2-Tab Payment Method Switcher: Tab 1 = Apple Pay / Card ($3.99), Tab 2 = VietQR (20.000đ)
+    const tabs = createEl(doc, "div", "dc-pay-tabs");
+    tabs.setAttribute("role", "tablist");
+
+    this._tabPayIntl = createEl(doc, "button", "dc-pay-tab", tr("payMethodTabIntl", lang));
+    this._tabPayIntl.type = "button";
+    this._tabPayIntl.setAttribute("role", "tab");
+    this._tabPayIntl.setAttribute("data-pay-tab", "intl");
+
+    this._tabPayVn = createEl(doc, "button", "dc-pay-tab", tr("payMethodTabVn", lang));
+    this._tabPayVn.type = "button";
+    this._tabPayVn.setAttribute("role", "tab");
+    this._tabPayVn.setAttribute("data-pay-tab", "vn");
+
+    tabs.appendChild(this._tabPayIntl);
+    tabs.appendChild(this._tabPayVn);
+
+    // =========================================================================
+    // TAB 1 PANE: International Checkout (Polar — Apple Pay / Google Pay / Card $3.99)
+    // =========================================================================
+    this._payIntlPaneEl = createEl(doc, "div", "dc-intl-card");
+
+    const badgesPill = createEl(doc, "div", "dc-intl-badges");
+    badgesPill.appendChild(buildUiIconSvg(doc, "card"));
+    this._intlBadgesTxtEl = createEl(doc, "span", null, tr("payIntlBadges", lang));
+    badgesPill.appendChild(this._intlBadgesTxtEl);
+
+    this._intlPriceLineEl = createEl(doc, "div", "dc-intl-price", tr("payIntlPriceLine", lang));
+    this._intlPerksEl = createEl(doc, "div", "dc-intl-perks", tr("payIntlPerks", lang));
+
+    this._btnIntlCheckout = createEl(
+      doc,
+      "button",
+      "dc-cta-btn gold full",
+      tr("payIntlCheckoutBtn", lang)
+    );
+    this._btnIntlCheckout.type = "button";
+    this._btnIntlCheckout.setAttribute("data-action", "intl-checkout");
+
+    const intlWaitRow = createEl(doc, "div", "dc-poll-row");
+    intlWaitRow.appendChild(createEl(doc, "span", "dc-dot-live"));
+    this._intlWaitLabelEl = createEl(doc, "span", null, tr("payIntlWaitHint", lang));
+    intlWaitRow.appendChild(this._intlWaitLabelEl);
+
+    const intlActions = createEl(doc, "div", "dc-pay-actions");
+    this._btnVerifyIntl = createEl(doc, "button", "dc-ghost-btn", tr("payIntlCheckBtn", lang));
+    this._btnVerifyIntl.type = "button";
+    this._btnVerifyIntl.setAttribute("data-action", "intl-verify");
+    this._btnDismissPayIntl = createEl(doc, "button", "dc-ghost-btn", tr("payLaterBtn", lang));
+    this._btnDismissPayIntl.type = "button";
+    intlActions.appendChild(this._btnVerifyIntl);
+    intlActions.appendChild(this._btnDismissPayIntl);
+
+    this._payIntlPaneEl.appendChild(badgesPill);
+    this._payIntlPaneEl.appendChild(this._intlPriceLineEl);
+    this._payIntlPaneEl.appendChild(this._intlPerksEl);
+    this._payIntlPaneEl.appendChild(this._btnIntlCheckout);
+    this._payIntlPaneEl.appendChild(intlWaitRow);
+    this._payIntlPaneEl.appendChild(intlActions);
+
+    // =========================================================================
+    // TAB 2 PANE: Vietnam Banking (VietQR 20.000đ / 30 days)
+    // =========================================================================
+    this._payVnPaneEl = createEl(doc, "div", "dc-vn-pane dc-hidden");
+
     const qrWrap = createEl(doc, "div", "dc-qr-wrap");
     this._qrImgEl = createEl(doc, "img", "dc-qr-img");
-    this._qrImgEl.alt = "Mã thanh toán VietQR 20.000đ";
+    this._qrImgEl.alt = "VietQR";
     this._qrFallbackEl = createEl(
       doc,
       "div",
       "dc-warn dc-hidden",
-      "Hệ thống VietQR đang được chủ app cập nhật số tài khoản nhận tự động. Vui lòng thử lại sau ít phút!"
+      tr("payUnconfiguredVn", lang)
     );
 
     const txGrid = createEl(doc, "div", "dc-tx-grid");
     const rowAmount = createEl(doc, "div", "dc-tx-line");
-    rowAmount.appendChild(createEl(doc, "span", null, "Số tiền:"));
-    this._payAmountEl = createEl(doc, "span", "dc-val-highlight", "20.000đ / 30 ngày");
+    this._payRowAmountLblEl = createEl(doc, "span", null, tr("payRowAmount", lang));
+    rowAmount.appendChild(this._payRowAmountLblEl);
+    this._payAmountEl = createEl(doc, "span", "dc-val-highlight", tr("payAmountVn", lang));
     rowAmount.appendChild(this._payAmountEl);
 
     const rowBank = createEl(doc, "div", "dc-tx-line");
-    rowBank.appendChild(createEl(doc, "span", null, "Tài khoản:"));
+    this._payRowAccountLblEl = createEl(doc, "span", null, tr("payRowAccount", lang));
+    rowBank.appendChild(this._payRowAccountLblEl);
     this._payBankEl = createEl(doc, "span", null, "---");
     rowBank.appendChild(this._payBankEl);
 
     const rowCode = createEl(doc, "div", "dc-tx-line");
-    rowCode.appendChild(createEl(doc, "span", null, "Nội dung CK:"));
+    this._payRowMemoLblEl = createEl(doc, "span", null, tr("payRowMemo", lang));
+    rowCode.appendChild(this._payRowMemoLblEl);
     const codeRight = createEl(doc, "div", "dc-inline-row");
     this._payCodeEl = createEl(doc, "span", "dc-tx-code", "DUCK------");
-    this._btnCopyPayCode = createEl(doc, "button", "dc-ghost-btn", "Sao chép");
+    this._btnCopyPayCode = createEl(doc, "button", "dc-ghost-btn", tr("payCopyBtn", lang));
     this._btnCopyPayCode.type = "button";
     codeRight.appendChild(this._payCodeEl);
     codeRight.appendChild(this._btnCopyPayCode);
@@ -9271,28 +10049,38 @@
 
     const pollRow = createEl(doc, "div", "dc-poll-row");
     pollRow.appendChild(createEl(doc, "span", "dc-dot-live"));
-    this._pollLabelEl = createEl(doc, "span", null, "Đang chờ nhận tiền tự động (không cần tải lại trang)...");
+    this._pollLabelEl = createEl(doc, "span", null, tr("payAutoWaitVn", lang));
     pollRow.appendChild(this._pollLabelEl);
 
-    const actions = createEl(doc, "div", "dc-pay-actions");
-    this._btnCheckPayNow = createEl(doc, "button", "dc-cta-btn gold", "\u21BB Đã chuyển khoản? Kiểm tra ngay");
+    const vnActions = createEl(doc, "div", "dc-pay-actions");
+    this._btnCheckPayNow = createEl(
+      doc,
+      "button",
+      "dc-cta-btn gold",
+      tr("payCheckNowVn", lang)
+    );
     this._btnCheckPayNow.type = "button";
-    this._btnDismissPay = createEl(doc, "button", "dc-ghost-btn", "Để sau");
+    this._btnDismissPay = createEl(doc, "button", "dc-ghost-btn", tr("payLaterBtn", lang));
     this._btnDismissPay.type = "button";
-    actions.appendChild(this._btnCheckPayNow);
-    actions.appendChild(this._btnDismissPay);
+    vnActions.appendChild(this._btnCheckPayNow);
+    vnActions.appendChild(this._btnDismissPay);
+
+    this._payVnPaneEl.appendChild(qrWrap);
+    this._payVnPaneEl.appendChild(pollRow);
+    this._payVnPaneEl.appendChild(vnActions);
 
     pay.appendChild(hdr);
-    pay.appendChild(qrWrap);
-    pay.appendChild(pollRow);
-    pay.appendChild(actions);
+    pay.appendChild(tabs);
+    pay.appendChild(this._payIntlPaneEl);
+    pay.appendChild(this._payVnPaneEl);
     return pay;
   };
 
   FloatingHud.prototype._populateOpeningSelects = function _populateOpeningSelects() {
     const doc = this._doc;
-    const whiteList = getNormalizedOpenings("white");
-    const blackList = getNormalizedOpenings("black");
+    const lang = this._getLang();
+    const whiteList = getNormalizedOpenings("white", lang);
+    const blackList = getNormalizedOpenings("black", lang);
 
     function fillSelect(selectEl, items, currentKey) {
       while (selectEl.firstChild) selectEl.removeChild(selectEl.firstChild);
@@ -9322,8 +10110,9 @@
 
     box.classList.remove("dc-hidden");
     const doc = this._doc;
-    const whiteList = getNormalizedOpenings("white");
-    const blackList = getNormalizedOpenings("black");
+    const lang = this._getLang();
+    const whiteList = getNormalizedOpenings("white", lang);
+    const blackList = getNormalizedOpenings("black", lang);
     const matches = [];
 
     for (let i = 0; i < whiteList.length; i++) {
@@ -9342,11 +10131,21 @@
     }
 
     if (matches.length === 0) {
-      box.appendChild(createEl(doc, "div", "dc-filter-empty", "Không tìm thấy khai cuộc phù hợp"));
+      box.appendChild(
+        createEl(
+          doc,
+          "div",
+          "dc-filter-empty",
+          lang === "vi" ? "Không tìm thấy khai cuộc phù hợp" : "No matching opening found"
+        )
+      );
       return;
     }
 
     const self = this;
+    const whitePrefix = tr("sideWhite", lang) + ": ";
+    const blackPrefix = tr("sideBlack", lang) + ": ";
+
     for (let i = 0; i < matches.length; i++) {
       const m = matches[i];
       const isSelected =
@@ -9363,7 +10162,7 @@
       badge.appendChild(buildChessPawnSvg(doc, m.side));
       btn.appendChild(badge);
 
-      const prefix = m.side === "white" ? "Trắng: " : "Đen: ";
+      const prefix = m.side === "white" ? whitePrefix : blackPrefix;
       const nameSpan = createEl(doc, "span", null, prefix + m.label);
       nameSpan.style.overflow = "hidden";
       nameSpan.style.textOverflow = "ellipsis";
@@ -9401,7 +10200,6 @@
     let left = anchorRect.left + anchorRect.width / 2 - tipW / 2;
     left = clamp(left, 8, Math.max(8, vw - tipW - 8));
 
-    // Place cleanly above button; if near top edge while Settings panel is open, dock to the left of the card so it never covers panel headings
     let top = anchorRect.top - tipH - 7;
     if (top < 6) {
       if (this._panelOpen && anchorEl === this._quickSpeedBtn && cardRect.left >= tipW + 14) {
@@ -9442,48 +10240,61 @@
     this._commitSettingsPatch({ speedMode: next });
   };
 
+  FloatingHud.prototype._toggleLanguage = function _toggleLanguage() {
+    const curLang = this._getLang();
+    const nextLang = curLang === "vi" ? "en" : "vi";
+    this._emitSettingsChange({ lang: nextLang });
+  };
+
   FloatingHud.prototype._bindEvents = function _bindEvents() {
     const self = this;
 
-    // 1-Click Quick Speed Switcher on Main Pill + Instant Hover Tooltip
+    // 1-Click Quick Speed Switcher on Main Pill + Instant Localized Hover Tooltip
     this._quickSpeedBtn.addEventListener("click", function (e) {
       e.stopPropagation();
       if (self._suppressNextClick) return;
       self._cycleSpeedMode();
-      const meta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
+      const meta = getSpeedMeta(self._settings.speedMode, self._getLang());
       self._showHoverTooltip(self._quickSpeedBtn, meta.pillTooltip, 1600);
     });
     this._quickSpeedBtn.addEventListener("mouseenter", function () {
-      const meta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
+      const meta = getSpeedMeta(self._settings.speedMode, self._getLang());
       self._showHoverTooltip(self._quickSpeedBtn, meta.pillTooltip);
     });
     this._quickSpeedBtn.addEventListener("mouseleave", function () {
       self._hideHoverTooltip();
     });
 
-    // 3-Speed Segmented Buttons in Settings Panel + Instant Hover Descriptions
+    // 3-Speed Segmented Buttons in Settings Panel + Instant Localized Hover Descriptions
     [
-      [this._speedFastBtn, SPEED_MODE_META.fast],
-      [this._speedNormalBtn, SPEED_MODE_META.normal],
-      [this._speedSlowBtn, SPEED_MODE_META.slow]
+      [this._speedFastBtn, "fast"],
+      [this._speedNormalBtn, "normal"],
+      [this._speedSlowBtn, "slow"]
     ].forEach(function (pair) {
       const btn = pair[0];
-      const meta = pair[1];
+      const speedKey = pair[1];
       btn.addEventListener("click", function () {
-        self._commitSettingsPatch({ speedMode: meta.key });
+        self._commitSettingsPatch({ speedMode: speedKey });
       });
       btn.addEventListener("mouseenter", function () {
+        const meta = getSpeedMeta(speedKey, self._getLang());
         self._speedHintEl.textContent = meta.shortDesc;
         self._showHoverTooltip(btn, meta.tooltip);
       });
       btn.addEventListener("mouseleave", function () {
-        const curMeta = SPEED_MODE_META[self._settings.speedMode] || SPEED_MODE_META.normal;
+        const curMeta = getSpeedMeta(self._settings.speedMode, self._getLang());
         self._speedHintEl.textContent = curMeta.shortDesc;
         self._hideHoverTooltip();
       });
     });
 
-    // Action buttons on Pill
+    // Header Action Buttons (VI/EN toggle + Eye + Sync + Gear + Collapse)
+    this._btnLang.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (self._suppressNextClick) return;
+      self._toggleLanguage();
+    });
+
     this._btnArrows.addEventListener("click", function (e) {
       e.stopPropagation();
       if (self._suppressNextClick) return;
@@ -9523,7 +10334,7 @@
     // Settings controls
     this._eloSliderEl.addEventListener("input", function () {
       const val = Number(self._eloSliderEl.value) || 2600;
-      self._eloLabelEl.textContent = val >= 3200 ? "3200 \u00B7 Tối đa" : String(val);
+      self._eloLabelEl.textContent = val >= 3200 ? tr("eloMaxVal", self._getLang()) : String(val);
     });
     this._eloSliderEl.addEventListener("change", function () {
       const val = clamp(Number(self._eloSliderEl.value) || 2600, 800, 3200);
@@ -9549,7 +10360,6 @@
       self._renderOpeningSearchResults();
     });
 
-    // Isolate typing inside search box from triggering Lichess / Chess.com hotkeys (`f`, `x`, `/`, etc.)
     ["keydown", "keyup", "keypress"].forEach(function (evtName) {
       self._searchInputEl.addEventListener(evtName, function (ev) {
         if (evtName === "keydown" && ev.key === "Escape") {
@@ -9578,14 +10388,41 @@
       self._commitSettingsPatch({ arrowOpacity: op });
     });
 
-    // Auth, Quota & VietQR Events (v2.6)
+    // Auth, Quota & Dual-Checkout VIP Events (v2.8.0)
+    const triggerLogin = function () {
+      const curLang = self._getLang();
+      const svc = self._getAuthService();
+      if (svc && typeof svc.openLoginPopup === "function") {
+        svc.openLoginPopup(curLang);
+      } else if (self._onLoginClick) {
+        self._onLoginClick(curLang);
+      }
+    };
+
+    this._btnGuestLogin.addEventListener("click", function (e) {
+      e.stopPropagation();
+      triggerLogin();
+    });
+
+    this._btnGuestTokenToggle.addEventListener("click", function (e) {
+      e.stopPropagation();
+      self._pasteDrawerOpen = !self._pasteDrawerOpen;
+      self._pasteRowEl.classList.toggle("dc-hidden", !self._pasteDrawerOpen);
+      if (self._pasteDrawerOpen) self._pasteInpEl.focus();
+    });
+
     this._btnPrimaryQuota.addEventListener("click", function (e) {
       e.stopPropagation();
       const aq = (self._lastViewState && self._lastViewState.authQuota) || null;
       if (!aq || !aq.authenticated) {
-        if (self._onLoginClick) self._onLoginClick();
+        triggerLogin();
+      } else if (self._onOpenUpgrade) {
+        self._onOpenUpgrade();
       } else {
-        if (self._onOpenUpgrade) self._onOpenUpgrade();
+        const svc = self._getAuthService();
+        if (svc && typeof svc.setUpgradeModalOpen === "function") {
+          svc.setUpgradeModalOpen(true);
+        }
       }
     });
 
@@ -9604,12 +10441,18 @@
     this._btnApplyPaste.addEventListener("click", function (e) {
       e.stopPropagation();
       const val = (self._pasteInpEl.value || "").trim();
-      if (val && self._onPasteToken) {
+      if (!val) return;
+      if (self._onPasteToken) {
         self._onPasteToken(val);
-        self._pasteInpEl.value = "";
-        self._pasteDrawerOpen = false;
-        self._pasteRowEl.classList.add("dc-hidden");
+      } else {
+        const svc = self._getAuthService();
+        if (svc && typeof svc.applyManualToken === "function") {
+          svc.applyManualToken(val);
+        }
       }
+      self._pasteInpEl.value = "";
+      self._pasteDrawerOpen = false;
+      self._pasteRowEl.classList.add("dc-hidden");
     });
 
     ["keydown", "keyup", "keypress"].forEach(function (evtName) {
@@ -9627,28 +10470,96 @@
 
     this._btnRetryQuota.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (self._onCheckPayment) self._onCheckPayment();
+      if (self._onCheckPayment) {
+        self._onCheckPayment();
+      } else {
+        const svc = self._getAuthService();
+        if (svc && typeof svc.refreshQuotaStatus === "function") {
+          svc.refreshQuotaStatus(false);
+        }
+      }
     });
 
     this._btnLogout.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (self._onLogoutClick) self._onLogoutClick();
+      const aq = (self._lastViewState && self._lastViewState.authQuota) || null;
+      if (!aq || !aq.authenticated) {
+        triggerLogin();
+        return;
+      }
+      if (self._onLogoutClick) {
+        self._onLogoutClick();
+      } else {
+        const svc = self._getAuthService();
+        if (svc && typeof svc.logout === "function") {
+          svc.logout();
+        }
+      }
     });
 
-    this._btnClosePay.addEventListener("click", function (e) {
+    // Dual-Payment Tab Switcher
+    this._tabPayIntl.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (self._onCloseUpgrade) self._onCloseUpgrade();
+      self._userPickedPayMode = "intl";
+      self._refreshHudText();
     });
 
-    this._btnDismissPay.addEventListener("click", function (e) {
+    this._tabPayVn.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (self._onCloseUpgrade) self._onCloseUpgrade();
+      self._userPickedPayMode = "vn";
+      self._refreshHudText();
     });
+
+    // International Checkout & Verify Actions
+    this._btnIntlCheckout.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const curLang = self._getLang();
+      const svc = self._getAuthService();
+      if (svc && typeof svc.openInternationalCheckout === "function") {
+        svc.openInternationalCheckout(curLang);
+      } else if (self._onInternationalCheckout) {
+        self._onInternationalCheckout(curLang);
+      }
+    });
+
+    this._btnVerifyIntl.addEventListener("click", function (e) {
+      e.stopPropagation();
+      self._intlWaitLabelEl.textContent = tr("payCheckingBtn", self._getLang());
+      const svc = self._getAuthService();
+      if (svc && typeof svc.verifyInternationalCheckout === "function") {
+        svc.verifyInternationalCheckout();
+      } else if (self._onCheckPayment) {
+        self._onCheckPayment();
+      }
+    });
+
+    const closeUpgradeModal = function (e) {
+      if (e) e.stopPropagation();
+      if (self._onCloseUpgrade) {
+        self._onCloseUpgrade();
+      } else {
+        const svc = self._getAuthService();
+        if (svc && typeof svc.setUpgradeModalOpen === "function") {
+          svc.setUpgradeModalOpen(false);
+        }
+      }
+    };
+
+    this._btnClosePay.addEventListener("click", closeUpgradeModal);
+    this._btnDismissPay.addEventListener("click", closeUpgradeModal);
+    this._btnDismissPayIntl.addEventListener("click", closeUpgradeModal);
 
     this._btnCheckPayNow.addEventListener("click", function (e) {
       e.stopPropagation();
-      self._pollLabelEl.textContent = "Đang kiểm tra giao dịch mới nhất...";
-      if (self._onCheckPayment) self._onCheckPayment();
+      self._pollLabelEl.textContent = tr("payCheckingBtn", self._getLang());
+      if (self._onCheckPayment) {
+        self._onCheckPayment();
+      } else {
+        const svc = self._getAuthService();
+        if (svc && typeof svc.refreshQuotaStatus === "function") {
+          svc.refreshQuotaStatus(false);
+        }
+      }
     });
 
     this._btnCopyPayCode.addEventListener("click", function (e) {
@@ -9656,9 +10567,9 @@
       const codeText = self._payCodeEl.textContent || "";
       if (codeText && root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
         root.navigator.clipboard.writeText(codeText).then(function () {
-          self._btnCopyPayCode.textContent = "\u2713 Đã chép";
+          self._btnCopyPayCode.textContent = "\u2713 " + tr("payCopiedBtn", self._getLang());
           setTimeout(function () {
-            self._btnCopyPayCode.textContent = "Sao chép";
+            self._btnCopyPayCode.textContent = tr("payCopyBtn", self._getLang());
           }, 1800);
         });
       }
@@ -9670,7 +10581,7 @@
     };
     root.addEventListener("resize", this._onResizeBound, { passive: true });
 
-    // PC Keyboard Shortcuts: Alt+A (Arrows), Alt+H (Collapse), Alt+R (Sync)
+    // PC Keyboard Shortcuts: Alt+A (Arrows), Alt+S (Speed), Alt+H (Collapse), Alt+R (Sync)
     if (this._enableShortcuts) {
       this._onKeyDownBound = function (e) {
         if (e.defaultPrevented || !e.altKey || e.ctrlKey || e.metaKey) return;
@@ -9772,7 +10683,7 @@
           xRatio: clamp(rect.left / freeX, 0, 1),
           yPx: Math.round(rect.top)
         };
-        self._commitSettingsPatch({ hudPos }, true);
+        self._commitSettingsPatch({ hudPos: hudPos }, true);
 
         setTimeout(function () {
           self._suppressNextClick = false;
@@ -9794,7 +10705,7 @@
         bottom = parseFloat(cs.paddingBottom || "0") || 0;
       } catch (_) {}
     }
-    return { top, bottom };
+    return { top: top, bottom: bottom };
   };
 
   FloatingHud.prototype._clampHudCoords = function _clampHudCoords(left, top) {
@@ -9840,7 +10751,6 @@
 
     if (targetLeft === undefined || targetTop === undefined) {
       if (vw <= 768) {
-        // Mobile default: top-left (8px, 8px + safeArea), auto-avoiding board if needed
         targetLeft = 8;
         targetTop = Math.max(8, safe.top + 6);
         if (boardRectHint && boardRectHint.width >= 120) {
@@ -9850,7 +10760,6 @@
           }
         }
       } else {
-        // Desktop default: top: 14px, right: 18px
         targetLeft = vw - w - 18;
         targetTop = 14;
       }
@@ -9886,8 +10795,112 @@
     }
   };
 
+  FloatingHud.prototype._emitSettingsChange = FloatingHud.prototype._commitSettingsPatch;
+
+  FloatingHud.prototype._applyStaticTranslations = function _applyStaticTranslations(lang) {
+    const s = this._settings;
+
+    // Header action tooltips & language badge
+    this._btnLang.textContent = lang.toUpperCase();
+    this._btnLang.setAttribute("data-lang", lang);
+    this._btnLang.title = tr("langSwitchTitle", lang);
+    this._btnLang.setAttribute("aria-label", tr("langSwitchTitle", lang));
+
+    const arrowTip = tr(s.showArrows ? "toggleArrowsHide" : "toggleArrowsShow", lang);
+    this._btnArrows.title = arrowTip;
+    this._btnArrows.setAttribute("aria-label", arrowTip);
+
+    const syncTip = tr("resyncTitle", lang);
+    this._btnSync.title = syncTip;
+    this._btnSync.setAttribute("aria-label", syncTip);
+
+    const gearTip = tr("settingsTitle", lang);
+    this._btnGear.title = gearTip;
+    this._btnGear.setAttribute("aria-label", gearTip);
+
+    const collapseTip = tr("collapseTitle", lang);
+    this._btnCollapse.title = collapseTip;
+    this._btnCollapse.setAttribute("aria-label", collapseTip);
+
+    // Group 1: Engine Configuration
+    this._groupEngineHdrEl.textContent = tr("groupEngine", lang);
+    this._speedLabelEl.textContent = tr("speedLabel", lang);
+
+    const fastMeta = getSpeedMeta("fast", lang);
+    const normMeta = getSpeedMeta("normal", lang);
+    const slowMeta = getSpeedMeta("slow", lang);
+    setIconLabelContent(this._doc, this._speedFastBtn, fastMeta.icon, fastMeta.label);
+    this._speedFastBtn.setAttribute("aria-label", fastMeta.tooltip);
+    setIconLabelContent(this._doc, this._speedNormalBtn, normMeta.icon, normMeta.label);
+    this._speedNormalBtn.setAttribute("aria-label", normMeta.tooltip);
+    setIconLabelContent(this._doc, this._speedSlowBtn, slowMeta.icon, slowMeta.label);
+    this._speedSlowBtn.setAttribute("aria-label", slowMeta.tooltip);
+
+    this._eloTitleEl.textContent = tr("eloTitle", lang);
+    this._eloSliderEl.setAttribute("aria-label", tr("eloTitle", lang));
+    this._sideModeTitleEl.textContent = tr("sideModeLabel", lang);
+    this._segMyTurnBtn.textContent = tr("sideModeMine", lang);
+    this._segBothBtn.textContent = tr("sideModeBoth", lang);
+
+    // Group 2: Opening Repertoire
+    this._groupOpeningHdrEl.textContent = tr("groupOpening", lang);
+    this._searchInputEl.placeholder = tr("openingSearchPlaceholder", lang);
+    this._searchInputEl.setAttribute("aria-label", tr("groupOpening", lang));
+    this._whiteSideTagTxtEl.textContent = tr("sideWhite", lang);
+    this._whiteSelectEl.setAttribute("aria-label", tr("sideWhite", lang));
+    this._blackSideTagTxtEl.textContent = tr("sideBlack", lang);
+    this._blackSelectEl.setAttribute("aria-label", tr("sideBlack", lang));
+    this._warningBannerEl.textContent =
+      lang === "vi"
+        ? "\u26A0 Cảnh báo Gambit Mạo Hiểm / Troll: Khai cuộc đang chọn chủ động thí quân hoặc đi Vua sớm — cân nhắc kỹ khi đấu xếp hạng!"
+        : "\u26A0 Risky / Troll Gambit Warning: This repertoire intentionally sacrifices material or moves the King early — use caution in rated games!";
+
+    // Group 3: Board Overlays
+    this._groupDisplayHdrEl.textContent = tr("groupDisplay", lang);
+    this._chipArrowsLbl.textContent = tr("chipArrows", lang);
+    this._chipEvalLbl.textContent = tr("chipEval", lang);
+    this._chipPremoveLbl.textContent = tr("chipPremove", lang);
+    this._opacityTitleEl.textContent = tr("opacityLabel", lang);
+    this._opacitySliderEl.setAttribute("aria-label", tr("opacityLabel", lang));
+
+    // Sticky Footer
+    this._shortcutsEl.textContent = tr("shortcutsFooter", lang);
+
+    // Auth Guest Card & Paste Drawer
+    this._guestAuthTitleEl.textContent = tr("authCardTitle", lang);
+    this._guestAuthDescEl.textContent = tr("authCardDesc", lang);
+    this._btnGuestLogin.textContent = tr("authGoogleBtn", lang);
+    this._btnGuestTokenToggle.textContent = tr("authTokenToggle", lang);
+    this._pasteInpEl.placeholder = tr("authTokenPlaceholder", lang);
+    this._btnApplyPaste.textContent = tr("authTokenApply", lang);
+    this._btnRetryQuota.textContent = lang === "vi" ? "Thử lại" : "Retry";
+
+    // Dual-Payment Card Static Labels
+    const closePayTip = lang === "vi" ? "Đóng bảng nâng cấp" : "Close upgrade card";
+    this._btnClosePay.title = closePayTip;
+    this._btnClosePay.setAttribute("aria-label", closePayTip);
+    this._tabPayIntl.textContent = tr("payMethodTabIntl", lang);
+    this._tabPayVn.textContent = tr("payMethodTabVn", lang);
+    this._intlBadgesTxtEl.textContent = tr("payIntlBadges", lang);
+    this._intlPriceLineEl.textContent = tr("payIntlPriceLine", lang);
+    this._intlPerksEl.textContent = tr("payIntlPerks", lang);
+    this._btnVerifyIntl.textContent = tr("payIntlCheckBtn", lang);
+    this._btnDismissPayIntl.textContent = tr("payLaterBtn", lang);
+
+    this._qrFallbackEl.textContent = tr("payUnconfiguredVn", lang);
+    this._payRowAmountLblEl.textContent = tr("payRowAmount", lang);
+    this._payRowAccountLblEl.textContent = tr("payRowAccount", lang);
+    this._payRowMemoLblEl.textContent = tr("payRowMemo", lang);
+    this._btnCopyPayCode.textContent = tr("payCopyBtn", lang);
+    this._btnCheckPayNow.textContent = tr("payCheckNowVn", lang);
+    this._btnDismissPay.textContent = tr("payLaterBtn", lang);
+  };
+
   FloatingHud.prototype._syncControlsFromSettings = function _syncControlsFromSettings() {
     const s = this._settings;
+    const lang = this._getLang();
+
+    this._applyStaticTranslations(lang);
 
     // Collapsed vs Expanded
     if (s.collapsed) {
@@ -9898,7 +10911,7 @@
       this._cardEl.classList.remove("dc-hidden");
     }
 
-    // Eye button state (crisp vector SVG eye / eye-off)
+    // Eye button state
     if (s.showArrows) {
       this._btnArrows.setAttribute("data-active", "true");
       this._btnArrows.removeAttribute("data-muted");
@@ -9921,13 +10934,15 @@
     // Speed Mode (`fast` | `normal` | `slow`)
     const spd =
       s.speedMode === "fast" || s.speedMode === "slow" ? s.speedMode : "normal";
-    const spdMeta = SPEED_MODE_META[spd] || SPEED_MODE_META.normal;
+    const spdMeta = getSpeedMeta(spd, lang);
     this._speedFastBtn.setAttribute("data-selected", spd === "fast" ? "true" : "false");
     this._speedNormalBtn.setAttribute("data-selected", spd === "normal" ? "true" : "false");
     this._speedSlowBtn.setAttribute("data-selected", spd === "slow" ? "true" : "false");
     this._speedHintEl.textContent = spdMeta.shortDesc;
-    if (this._quickSpeedState !== spd) {
-      this._quickSpeedState = spd;
+
+    const speedCacheKey = spd + ":" + lang;
+    if (this._quickSpeedState !== speedCacheKey) {
+      this._quickSpeedState = speedCacheKey;
       setIconLabelContent(this._doc, this._quickSpeedBtn, spdMeta.icon, spdMeta.pillLabel);
     }
     this._quickSpeedBtn.setAttribute("data-speed", spd);
@@ -9936,7 +10951,7 @@
     // ELO
     const elo = clamp(Number(s.elo) || 2600, 800, 3200);
     this._eloSliderEl.value = String(elo);
-    this._eloLabelEl.textContent = elo >= 3200 ? "3200 \u00B7 Tối đa" : String(elo);
+    this._eloLabelEl.textContent = elo >= 3200 ? tr("eloMaxVal", lang) : String(elo);
 
     // Side mode
     const isBoth = s.sideMode === "both";
@@ -9953,7 +10968,7 @@
       this._warningBannerEl.classList.add("dc-hidden");
     }
 
-    // Display chips & opacity (with aria-checked for switch role)
+    // Display chips & opacity
     this._chipArrows.setAttribute("data-on", s.showArrows ? "true" : "false");
     this._chipArrows.setAttribute("aria-checked", s.showArrows ? "true" : "false");
     this._chipEval.setAttribute("data-on", s.showEvalBar ? "true" : "false");
@@ -9967,6 +10982,7 @@
   };
 
   FloatingHud.prototype._refreshHudText = function _refreshHudText() {
+    const lang = this._getLang();
     const st = this._lastViewState || {};
     const gs = st.gameState || {};
     const aq = st.authQuota || null;
@@ -9983,8 +10999,8 @@
         : true;
     const isViewingHistory = Boolean(st.isViewingHistory || gs.isViewingHistory);
 
-    // Side badge (distinct bright white vs dark rimmed pawn SVG)
-    this._setHeaderSideBadge(orientation === "black" ? "black" : "white");
+    // Side badge (Trắng / Đen <-> White / Black)
+    this._setHeaderSideBadge(orientation === "black" ? "black" : "white", lang);
 
     // Evaluation badge
     const evalObj = st.evaluation || (top1 && top1.evaluation) || null;
@@ -9992,44 +11008,49 @@
     this._evalBadgeEl.textContent = evalFormatted.text;
     this._evalBadgeEl.setAttribute("data-tone", evalFormatted.tone);
 
-    // Primary move line (respects Auth & Daily Quota gates)
+    // Primary move line (respects Auth & Daily Quota gates, 100% bilingual)
     if (gateCode === "AUTH_REQUIRED") {
-      this._mainMoveEl.textContent = "\uD83D\uDD11 Đăng nhập để mở gợi ý nước đi";
+      this._mainMoveEl.textContent = tr("statusAuthRequired", lang);
       this._mainMoveEl.removeAttribute("data-cat");
     } else if (gateCode === "DAILY_LIMIT_REACHED") {
-      this._mainMoveEl.textContent = "\uD83D\uDD12 Đã hết lượt miễn phí hôm nay";
+      this._mainMoveEl.textContent = tr("statusLimitReached", lang);
       this._mainMoveEl.setAttribute("data-cat", "PREMOVE");
     } else if (top1 && top1.move) {
-      this._mainMoveEl.textContent = formatPrimaryMoveLine(top1);
+      this._mainMoveEl.textContent = formatPrimaryMoveLine(top1, lang);
       this._mainMoveEl.setAttribute("data-cat", String(top1.category || "BEST").toUpperCase());
     } else if (st.isAnalyzing) {
-      this._mainMoveEl.textContent = "Đang tính nước tối ưu...";
+      this._mainMoveEl.textContent = tr("statusCalculating", lang);
       this._mainMoveEl.removeAttribute("data-cat");
     } else if (!isMyTurn && this._settings.sideMode === "my_turn") {
-      this._mainMoveEl.textContent = "Lượt đối thủ";
+      this._mainMoveEl.textContent = tr("statusWaitingOpponent", lang);
       this._mainMoveEl.removeAttribute("data-cat");
     } else {
-      this._mainMoveEl.textContent = st.statusText || "Đang theo dõi bàn cờ";
+      this._mainMoveEl.textContent =
+        localizeDynamicStatus(st.statusText, lang) || tr("statusReady", lang);
       this._mainMoveEl.removeAttribute("data-cat");
     }
 
-    // Secondary line (reason / alternative PV lines / status)
+    // Secondary line (reason / alternative PV lines / localized status)
     const subParts = [];
     if (this._vipCelebrationUntil > Date.now()) {
-      subParts.push("\uD83C\uDF89 Đã kích hoạt VIP thành công! Chơi không giới hạn");
+      subParts.push(
+        lang === "vi"
+          ? "\uD83C\uDF89 Đã kích hoạt VIP thành công! Chơi không giới hạn"
+          : "\uD83C\uDF89 VIP Unlimited unlocked! Enjoy unlimited daily games"
+      );
     } else if (gateCode === "AUTH_REQUIRED") {
-      subParts.push("Đăng nhập nhanh bằng Google hoặc tài khoản DuckChess");
+      subParts.push(tr("statusAuthSub", lang));
     } else if (gateCode === "DAILY_LIMIT_REACHED") {
-      subParts.push("Tự động hồi lượt lúc 00:00 \u00B7 Hoặc mở khóa VIP không giới hạn bên dưới");
+      subParts.push(tr("statusLimitSub", lang));
     } else {
       if (isViewingHistory) {
-        subParts.push("Đang xem lại nước cũ");
+        subParts.push(tr("statusReviewMode", lang));
+      } else if (!this._settings.showArrows) {
+        subParts.push(tr("statusPausedArrows", lang));
       }
-      if (!this._settings.showArrows) {
-        subParts.push("Đang ẩn mũi tên");
-      }
-      if (top1 && top1.reason) {
-        subParts.push(top1.reason);
+      if (top1 && (top1.reason || String(top1.category || "").toUpperCase() === "BRILLIANT")) {
+        const locReason = localizeDynamicReason(top1.reason, lang, top1.category);
+        if (locReason) subParts.push(locReason);
       }
       if (suggestions.length > 1) {
         const alts = [];
@@ -10044,14 +11065,19 @@
       }
       if (subParts.length === 0) {
         if (!isMyTurn && this._settings.sideMode === "my_turn") {
-          subParts.push("Lượt đối thủ \u00B7 Đang theo dõi");
+          subParts.push(tr("statusWaitingOpponent", lang));
         } else if (st.statusText) {
-          subParts.push(st.statusText);
+          subParts.push(localizeDynamicStatus(st.statusText, lang));
         } else {
-          subParts.push("ELO " + (this._settings.elo >= 3200 ? "Tối đa" : this._settings.elo) + " \u00B7 Tự động đồng bộ");
+          const eloPart =
+            this._settings.elo >= 3200
+              ? tr("statusEloMax", lang)
+              : "ELO " + this._settings.elo;
+          subParts.push(eloPart + " \u00B7 " + tr("statusAutoSync", lang));
         }
       }
     }
+
     if (gateCode === "AUTH_REQUIRED" || gateCode === "DAILY_LIMIT_REACHED") {
       this._quickSpeedBtn.classList.add("dc-hidden");
     } else {
@@ -10063,12 +11089,13 @@
     if (gateCode === "AUTH_REQUIRED") {
       this._bubbleBadgeEl.textContent = "Login";
     } else if (gateCode === "DAILY_LIMIT_REACHED") {
-      this._bubbleBadgeEl.textContent = "0/5";
+      const lim = aq && aq.dailyLimit ? aq.dailyLimit : 5;
+      this._bubbleBadgeEl.textContent = "0/" + lim;
     } else {
-      this._bubbleBadgeEl.textContent = formatBubbleShortMove(top1, this._settings.showArrows);
+      this._bubbleBadgeEl.textContent = formatBubbleShortMove(top1, this._settings.showArrows, lang);
     }
 
-    this._refreshAuthQuotaUi(aq, gateCode);
+    this._refreshAuthQuotaUi(aq, gateCode, lang);
   };
 
   FloatingHud.prototype.celebrateVipUnlock = function celebrateVipUnlock() {
@@ -10076,15 +11103,19 @@
     this._refreshHudText();
   };
 
-  FloatingHud.prototype._refreshAuthQuotaUi = function _refreshAuthQuotaUi(aq, gateCode) {
+  FloatingHud.prototype._refreshAuthQuotaUi = function _refreshAuthQuotaUi(aq, gateCode, lang) {
+    // Update sticky footer account box even if aq is null
+    if (!aq || !aq.authenticated) {
+      this._acctNameEl.textContent = tr("acctGuestName", lang);
+      this._acctSubEl.textContent = tr("acctGuestSub", lang);
+      this._btnLogout.textContent = tr("acctSignInBtn", lang);
+    }
+
     if (!aq) {
       this._quotaWrapEl.classList.add("dc-hidden");
       this._payPanelEl.classList.add("dc-hidden");
-      this._acctBoxEl.classList.add("dc-hidden");
       return;
     }
-
-    this._quotaWrapEl.classList.remove("dc-hidden");
 
     // Error strip
     if (aq.errorText) {
@@ -10096,50 +11127,49 @@
 
     if (!aq.authenticated) {
       this._quotaWrapEl.classList.remove("dc-hidden");
-      this._quotaBarEl.classList.remove("dc-hidden");
-      this._quotaLeftEl.textContent = aq.loading ? "\u23F3 Đang xác thực..." : "\uD83D\uDD11 Đăng nhập để đồng bộ";
-      this._quotaLeftEl.removeAttribute("data-vip");
-      this._quotaLeftEl.removeAttribute("data-low");
-      this._quotaLeftEl.removeAttribute("data-empty");
-      this._btnPrimaryQuota.textContent = "\uD83D\uDD11 Đăng nhập Google";
-      this._btnPrimaryQuota.classList.remove("gold");
-      this._btnSecondaryQuota.textContent = "Dán mã";
-      this._btnSecondaryQuota.classList.remove("dc-hidden");
+      this._guestAuthCardEl.classList.remove("dc-hidden");
+      this._quotaBarEl.classList.add("dc-hidden");
+      this._guestAuthTitleEl.textContent = aq.loading
+        ? tr("statusSyncingSession", lang)
+        : tr("authCardTitle", lang);
+      this._guestAuthDescEl.textContent = tr("authCardDesc", lang);
+      this._btnGuestLogin.textContent = tr("authGoogleBtn", lang);
+      this._btnGuestTokenToggle.textContent = tr("authTokenToggle", lang);
       this._payPanelEl.classList.add("dc-hidden");
-      this._acctBoxEl.classList.add("dc-hidden");
       return;
     }
 
     // Authenticated user
+    this._guestAuthCardEl.classList.add("dc-hidden");
     this._pasteDrawerOpen = false;
     this._pasteRowEl.classList.add("dc-hidden");
-    this._acctBoxEl.classList.remove("dc-hidden");
 
+    const limit = Math.max(1, Number(aq.dailyLimit || 5));
+    const left = Math.max(0, Number(aq.gamesLeftToday || 0));
     const u = aq.user || {};
-    const nameStr = u.displayName || u.username || "Kỳ thủ";
+    const nameStr = u.displayName || u.username || "DuckChess";
     const codeStr = u.publicCode ? " \u00B7 " + u.publicCode : "";
     this._acctNameEl.textContent = nameStr + codeStr;
     this._acctSubEl.textContent = aq.isVip
-      ? "\uD83D\uDC51 Tài khoản VIP (còn " + aq.vipDaysLeft + " ngày)"
-      : "Tài khoản đã đồng bộ";
+      ? tr("acctVipSub", lang, { days: aq.vipDaysLeft })
+      : tr("acctFreeSub", lang, { left: left, limit: limit });
+    this._btnLogout.textContent = tr("acctSignOutBtn", lang);
 
-    const isExhausted = !aq.isVip && (gateCode === "DAILY_LIMIT_REACHED" || Number(aq.gamesLeftToday || 0) <= 0 && !aq.loading && aq.dailyLimit > 0 && Number(aq.gamesUsedToday || 0) >= Number(aq.dailyLimit || 5) && gateCode === "DAILY_LIMIT_REACHED");
+    const isExhausted = !aq.isVip && gateCode === "DAILY_LIMIT_REACHED";
 
     if (aq.isVip) {
-      this._quotaLeftEl.textContent = "\uD83D\uDC51 VIP Không giới hạn \u00B7 còn " + aq.vipDaysLeft + " ngày";
+      this._quotaLeftEl.textContent = tr("quotaVipBadge", lang, { days: aq.vipDaysLeft });
       this._quotaLeftEl.setAttribute("data-vip", "true");
       this._quotaLeftEl.removeAttribute("data-low");
       this._quotaLeftEl.removeAttribute("data-empty");
-      this._btnPrimaryQuota.textContent = "+ Gia hạn VIP";
+      this._btnPrimaryQuota.textContent = tr("quotaVipUpgradeMore", lang);
       this._btnPrimaryQuota.classList.add("gold");
       this._btnSecondaryQuota.classList.add("dc-hidden");
     } else {
-      const left = Math.max(0, Number(aq.gamesLeftToday || 0));
-      const limit = Number(aq.dailyLimit || 5);
       this._quotaLeftEl.textContent =
         left > 0
-          ? "Còn " + left + "/" + limit + " ván"
-          : "\uD83D\uDD12 Hết 5/5 ván miễn phí hôm nay (hồi 00:00)";
+          ? tr("quotaFreeLeft", lang, { left: left, limit: limit })
+          : tr("quotaFreeExhausted", lang, { limit: limit });
       this._quotaLeftEl.removeAttribute("data-vip");
       if (left === 0) {
         this._quotaLeftEl.setAttribute("data-empty", "true");
@@ -10151,12 +11181,11 @@
         this._quotaLeftEl.removeAttribute("data-low");
         this._quotaLeftEl.removeAttribute("data-empty");
       }
-      this._btnPrimaryQuota.textContent = "\uD83D\uDC51 Mở khóa VIP";
+      this._btnPrimaryQuota.textContent = tr("quotaUnlockVipBtn", lang);
       this._btnPrimaryQuota.classList.add("gold");
       this._btnSecondaryQuota.classList.add("dc-hidden");
     }
 
-    // Hide the quota banner completely during normal play / VIP; ONLY show it when daily limit is reached!
     if (isExhausted) {
       this._quotaBarEl.classList.remove("dc-hidden");
     } else {
@@ -10171,31 +11200,47 @@
       this._quotaWrapEl.classList.add("dc-hidden");
     }
 
-    // VietQR Upgrade Panel
     if (!showPay) {
       this._payPanelEl.classList.add("dc-hidden");
       return;
     }
 
+    // Dual-Payment VIP Upgrade Card (`intl` Polar Apple Pay / Card $3.99 + `vn` VietQR 20.000đ)
     this._payPanelEl.classList.remove("dc-hidden");
-    const pay = aq.payment || {};
-    const priceNum = Number(pay.amountVnd || 20000);
-    const formattedPrice = priceNum.toLocaleString("vi-VN") + "đ / " + (pay.durationDays || 30) + " ngày";
+    const payMode = this._resolveActivePayMode(lang, aq);
+    const isIntl = payMode === "intl";
+
+    this._tabPayIntl.setAttribute("data-selected", isIntl ? "true" : "false");
+    this._tabPayIntl.setAttribute("aria-selected", isIntl ? "true" : "false");
+    this._tabPayVn.setAttribute("data-selected", isIntl ? "false" : "true");
+    this._tabPayVn.setAttribute("aria-selected", isIntl ? "false" : "true");
+
+    this._payIntlPaneEl.classList.toggle("dc-hidden", !isIntl);
+    this._payVnPaneEl.classList.toggle("dc-hidden", isIntl);
 
     if (gateCode === "DAILY_LIMIT_REACHED" && !aq.isVip) {
-      this._payTitleEl.textContent = "\uD83D\uDD12 Đã hết 5/5 ván miễn phí hôm nay";
-      this._paySubEl.textContent =
-        "Hồi lại 5 ván lúc 00:00 giờ VN — hoặc quét VietQR 20.000đ chơi không giới hạn suốt 30 ngày!";
+      this._payTitleEl.textContent = tr("payVipTitleLimit", lang, { limit: limit });
     } else {
-      this._payTitleEl.textContent = "\uD83D\uDC51 Gói VIP Không Giới Hạn — " + formattedPrice;
-      this._paySubEl.textContent =
-        "Quét mã VietQR bằng App Ngân hàng / MoMo — tự động kích hoạt sau 3–5 giây!";
+      this._payTitleEl.textContent = tr("payVipTitleNormal", lang);
     }
+    this._paySubEl.textContent = isIntl
+      ? tr("payVipDescIntl", lang, { limit: limit })
+      : tr("payVipDescVn", lang, { limit: limit });
 
-    this._payAmountEl.textContent = formattedPrice;
+    // International Tab State
+    this._btnIntlCheckout.textContent = aq.intlCheckoutOpening
+      ? tr("payIntlOpeningBtn", lang)
+      : tr("payIntlCheckoutBtn", lang);
+    this._btnIntlCheckout.disabled = Boolean(aq.intlCheckoutOpening);
+    this._intlWaitLabelEl.textContent = tr("payIntlWaitHint", lang);
+
+    // VietQR Tab State
+    const pay = aq.payment || {};
+    this._payAmountEl.textContent = tr("payAmountVn", lang);
     this._payCodeEl.textContent = pay.transferContent || "DUCK------";
     const bankParts = [pay.bankId, pay.accountNo, pay.accountName].filter(Boolean);
-    this._payBankEl.textContent = bankParts.length > 0 ? bankParts.join(" \u00B7 ") : "VietQR tự động";
+    this._payBankEl.textContent =
+      bankParts.length > 0 ? bankParts.join(" \u00B7 ") : "VietQR";
 
     if (pay.configured && isValidVietQrImageUrl(pay.qrImageUrl)) {
       this._qrImgEl.classList.remove("dc-hidden");
@@ -10210,7 +11255,7 @@
       this._qrImgEl.classList.add("dc-hidden");
       this._qrFallbackEl.classList.remove("dc-hidden");
     }
-    this._pollLabelEl.textContent = "Đang chờ nhận tiền tự động (mở khóa ngay trên bàn cờ)...";
+    this._pollLabelEl.textContent = tr("payAutoWaitVn", lang);
   };
 
   FloatingHud.prototype.mount = function mount() {
@@ -10262,6 +11307,7 @@
       this._panelEl.classList.add("dc-hidden");
     }
     this._btnGear.setAttribute("data-active", this._panelOpen ? "true" : "false");
+    this._btnGear.setAttribute("aria-expanded", this._panelOpen ? "true" : "false");
     this._applyPosition();
   };
 

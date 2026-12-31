@@ -30,6 +30,12 @@
       flex-direction: column;
       gap: 20px;
     }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
     .back-link {
       display: inline-flex;
       align-items: center;
@@ -41,6 +47,43 @@
       width: fit-content;
     }
     .back-link:hover { color: #d9ff48; }
+
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: rgba(14, 24, 18, 0.92);
+      border: 1px solid rgba(163, 214, 92, 0.34);
+      border-radius: 999px;
+      padding: 3px;
+    }
+    .lang-opt {
+      border: none;
+      background: transparent;
+      color: #a8baa1;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .lang-opt:hover:not(.active) {
+      color: #eef5eb;
+    }
+    .lang-opt.active {
+      background: #d9ff48;
+      color: #10180d;
+      box-shadow: 0 2px 8px rgba(217, 255, 72, 0.25);
+    }
+    .lang-sep {
+      color: rgba(168, 186, 161, 0.35);
+      font-size: 11px;
+      user-select: none;
+      padding: 0 1px;
+    }
 
     /* Minimal Centered Brand Header */
     .brand-head {
@@ -224,6 +267,29 @@
     .tiktok-alert-body b {
       color: #fde047;
     }
+    .copy-link-btn {
+      margin-top: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid rgba(253, 224, 71, 0.55);
+      background: rgba(251, 191, 36, 0.16);
+      color: #fef08a;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .copy-link-btn:hover {
+      background: rgba(251, 191, 36, 0.28);
+    }
+    .copy-link-btn:active {
+      transform: scale(0.97);
+    }
 
     .steps-heading {
       display: flex;
@@ -295,6 +361,18 @@
       flex-direction: column;
       gap: 12px;
       margin-top: 12px;
+    }
+    .sub-zip-link {
+      display: inline-block;
+      margin-top: 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #b9ccaf;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .sub-zip-link:hover {
+      color: #d9ff48;
     }
 
     .cta-btn {
@@ -427,7 +505,14 @@
 </head>
 <body>
   <main class="wrap">
-    <a class="back-link" href="../">← Trang chủ</a>
+    <div class="top-bar">
+      <a class="back-link" href="../" data-i18n="back_home">← Trang chủ</a>
+      <div class="lang-switch" id="lang-toggle-btn" role="group" aria-label="Language">
+        <button class="lang-opt" type="button" data-set-lang="en" aria-pressed="false">EN</button>
+        <span class="lang-sep" aria-hidden="true">|</span>
+        <button class="lang-opt active" type="button" data-set-lang="vi" aria-pressed="true">VI</button>
+      </div>
+    </div>
 
     <header class="brand-head">
       <img src="../duckchess-logo.png" alt="duckchess" />
@@ -460,33 +545,34 @@
     <!-- iOS Panel -->
     <section id="panel-ios" class="panel active" role="tabpanel">
       <div class="tiktok-alert">
-        <div class="tiktok-alert-title">⚠️ BẮT BUỘC NẾU ĐANG MỞ TRONG TIKTOK</div>
-        <div class="tiktok-alert-body">
+        <div class="tiktok-alert-title" data-i18n="ios_alert_title">⚠️ BẮT BUỘC NẾU ĐANG MỞ TRONG TIKTOK</div>
+        <div class="tiktok-alert-body" data-i18n="ios_alert_body">
           Bấm nút <b>⋯</b> góc trên bên phải → chọn <b>Mở trong trình duyệt (Safari)</b> rồi mới bấm cài đặt bên dưới!
         </div>
+        <button class="copy-link-btn" type="button" data-copy-page-link="1" data-i18n="copy_page_link">📋 Sao chép link trang</button>
       </div>
 
-      <div class="steps-heading">Các bước cài đặt</div>
+      <div class="steps-heading" data-i18n="steps_heading">Các bước cài đặt</div>
 
       <div class="step-list compact">
         <div class="step">
           <span class="step-num">1</span>
           <div class="step-body">
-            <b>Tải Userscripts trên App Store</b>
-            <a class="cta-btn cta-secondary" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener">🍏 Mở App Store tải "Userscripts"</a>
+            <div data-i18n="ios_step1_text"><b>Tải Userscripts trên App Store</b></div>
+            <a class="cta-btn cta-secondary" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener" data-i18n="ios_step1_btn">🍏 Mở App Store tải "Userscripts"</a>
           </div>
         </div>
         <div class="step">
           <span class="step-num">2</span>
-          <div class="step-body">
+          <div class="step-body" data-i18n="ios_step2_text">
             Mở app <b>Userscripts</b> 1 lần → Vào <b>Cài đặt</b> → <b>Ứng dụng</b> → <b>Safari</b> → <b>Phần mở rộng</b> → <b>Userscripts</b> → Bật lên &amp; chọn <b>Tất cả trang web: Cho phép</b>.
           </div>
         </div>
         <div class="step">
           <span class="step-num">3</span>
           <div class="step-body">
-            Bấm nút dưới (Safari sẽ mở trang mã code) → chạm nút <b>≡</b> (hoặc <b>AA</b> / <b>🧩</b>) góc trái thanh địa chỉ dưới đáy → chọn <b>Userscripts</b> → bấm <b>Tap to install</b> → <b>Install</b>:
-            <a class="cta-btn cta-primary" href="duckchess.user.js">⚡ Mở cài đặt duckchess.user.js</a>
+            <div data-i18n="ios_step3_text">Bấm nút dưới (Safari sẽ mở trang mã code) → chạm nút <b>≡</b> (hoặc <b>AA</b> / <b>🧩</b>) góc trái thanh địa chỉ dưới đáy → chọn <b>Userscripts</b> → bấm <b>Tap to install</b> → <b>Install</b>:</div>
+            <a class="cta-btn cta-primary" href="duckchess.user.js" data-i18n="ios_step3_btn">⚡ Mở cài đặt duckchess.user.js</a>
           </div>
         </div>
       </div>
@@ -494,16 +580,16 @@
 
     <!-- PC / Mac Panel -->
     <section id="panel-pc" class="panel" role="tabpanel">
-      <div class="steps-heading">Các bước cài đặt</div>
+      <div class="steps-heading" data-i18n="steps_heading">Các bước cài đặt</div>
 
       <div class="step-list">
         <div class="step">
           <span class="step-num">1</span>
           <div class="step-body">
-            <b>Cách 1 — Cài Extension</b>
+            <div data-i18n="pc_step1_title"><b>Cách 1 — Cài Extension</b></div>
             <div class="store-btns">
-              <a class="cta-btn cta-secondary" href="https://microsoftedge.microsoft.com/addons/detail/mfkffiapolacboffieniecbcakmdacbk" target="_blank" rel="noopener">🌐 Microsoft Edge Add-ons Store (Edge / Chrome / Cốc Cốc)</a>
-              <a class="cta-btn cta-secondary" href="https://addons.mozilla.org/firefox/addon/duckchess/" target="_blank" rel="noopener">🦊 Firefox Add-ons Store (Firefox PC / Mac)</a>
+              <a class="cta-btn cta-secondary" href="https://microsoftedge.microsoft.com/addons/detail/mfkffiapolacboffieniecbcakmdacbk" target="_blank" rel="noopener" data-i18n="pc_edge_btn">🌐 Microsoft Edge Add-ons Store (Edge / Chrome / Cốc Cốc)</a>
+              <a class="cta-btn cta-secondary" href="https://addons.mozilla.org/firefox/addon/duckchess/" target="_blank" rel="noopener" data-i18n="pc_firefox_btn">🦊 Firefox Add-ons Store (Firefox PC / Mac)</a>
             </div>
           </div>
         </div>
@@ -511,11 +597,8 @@
         <div class="step">
           <span class="step-num">2</span>
           <div class="step-body">
-            <b>Cách 2 — Cài trực tiếp gói Extension độc lập (Không cần Tampermonkey):</b><br/>
-            1. Tải file gói tiện ích bên dưới về máy và <b>Giải nén (Extract)</b> ra một thư mục.<br/>
-            2. Mở thanh địa chỉ gõ <code>chrome://extensions</code> (hoặc <code>edge://extensions</code> / <code>coccoc://extensions</code>) → Gạt bật <b>Chế độ nhà phát triển (Developer mode)</b> góc trên bên phải.<br/>
-            3. Bấm <b>Tải tiện ích đã giải nén (Load unpacked)</b> → chọn thư mục vừa giải nén là xong!
-            <a class="cta-btn cta-primary" href="duckchess-extension.zip" download>📦 Tải gói duckchess-extension.zip</a>
+            <div data-i18n="pc_step2_text"><b>Cách 2 — Cài trực tiếp gói Extension độc lập (Không cần Tampermonkey):</b><br/>1. Tải file gói tiện ích bên dưới về máy và <b>Giải nén (Extract)</b> ra một thư mục.<br/>2. Mở thanh địa chỉ gõ <code>chrome://extensions</code> (hoặc <code>edge://extensions</code> / <code>coccoc://extensions</code>) → Gạt bật <b>Chế độ nhà phát triển (Developer mode)</b> góc trên bên phải.<br/>3. Bấm <b>Tải tiện ích đã giải nén (Load unpacked)</b> → chọn thư mục vừa giải nén là xong!</div>
+            <a class="cta-btn cta-primary" href="duckchess-extension.zip" download data-i18n="pc_zip_btn">📦 Tải gói duckchess-extension.zip</a>
           </div>
         </div>
       </div>
@@ -524,31 +607,33 @@
     <!-- Android Panel -->
     <section id="panel-android" class="panel" role="tabpanel">
       <div class="tiktok-alert">
-        <div class="tiktok-alert-title">⚠️ ĐANG MỞ TRONG TIKTOK?</div>
-        <div class="tiktok-alert-body">
+        <div class="tiktok-alert-title" data-i18n="android_alert_title">⚠️ ĐANG MỞ TRONG TIKTOK?</div>
+        <div class="tiktok-alert-body" data-i18n="android_alert_body">
           Bấm nút <b>⋯</b> góc trên bên phải → chọn <b>Mở trong trình duyệt</b> trước khi cài đặt!
         </div>
+        <button class="copy-link-btn" type="button" data-copy-page-link="1" data-i18n="copy_page_link">📋 Sao chép link trang</button>
       </div>
 
-      <div class="steps-heading">Các bước cài đặt</div>
+      <div class="steps-heading" data-i18n="steps_heading">Các bước cài đặt</div>
 
       <div class="step-list">
         <div class="step">
           <span class="step-num">1</span>
           <div class="step-body">
-            <b>Cách 1 — Cài Extension (Trình duyệt Firefox / Edge)</b>
+            <div data-i18n="android_step1_title"><b>Cách 1 — Cài Extension (Trình duyệt Firefox / Edge)</b></div>
             <div class="store-btns">
-              <a class="cta-btn cta-secondary" href="https://addons.mozilla.org/firefox/addon/duckchess/" target="_blank" rel="noopener">🦊 Firefox Add-ons Store</a>
-              <a class="cta-btn cta-secondary" href="https://microsoftedge.microsoft.com/addons/detail/mfkffiapolacboffieniecbcakmdacbk" target="_blank" rel="noopener">🌐 Microsoft Edge Add-ons Store</a>
+              <a class="cta-btn cta-secondary" href="https://addons.mozilla.org/firefox/addon/duckchess/" target="_blank" rel="noopener" data-i18n="android_firefox_btn">🦊 Firefox Add-ons Store</a>
+              <a class="cta-btn cta-secondary" href="https://microsoftedge.microsoft.com/addons/detail/mfkffiapolacboffieniecbcakmdacbk" target="_blank" rel="noopener" data-i18n="android_edge_btn">🌐 Microsoft Edge Add-ons Store</a>
             </div>
+            <a class="sub-zip-link" href="duckchess-extension.zip" download data-i18n="android_zip_link">📦 Tải gói duckchess-extension.zip (Lemur / Edge Canary)</a>
           </div>
         </div>
 
         <div class="step">
           <span class="step-num">2</span>
           <div class="step-body">
-            <b>Cách 2 — Cài App Android độc lập (.apk)</b>
-            <a class="cta-btn cta-primary" href="https://github.com/duckconvitt/duckchess-android/releases/latest" target="_blank" rel="noopener">🤖 Tải ứng dụng duckchess.apk</a>
+            <div data-i18n="android_step2_title"><b>Cách 2 — Cài App Android độc lập (.apk)</b></div>
+            <a class="cta-btn cta-primary" href="https://github.com/duckconvitt/duckchess-android/releases/latest" target="_blank" rel="noopener" data-i18n="android_apk_btn">🤖 Tải ứng dụng duckchess.apk</a>
           </div>
         </div>
       </div>
@@ -556,34 +641,34 @@
     </div>
 
     <details class="sha-details">
-      <summary>🛡️ Kiểm chứng toàn vẹn SHA-256 (v2.7.7)</summary>
+      <summary data-i18n="sha_summary">🛡️ Kiểm chứng toàn vẹn SHA-256 (v2.8.0)</summary>
       <div class="sha-list">
         <div class="sha-item">
           <div class="sha-meta">
             <div class="sha-name">duckchess.user.js</div>
-            <code id="sha-userscript" class="sha-code">0434e73c080e2111d86f80d6bd38afdeefae98ff81bffd8e14c7bdbb484ff352</code>
+            <code id="sha-userscript" class="sha-code">49c4d2c4d478ab44d896f974e22249cbc05b83a0466219c9e36a2303a8505d8f</code>
           </div>
-          <button class="copy-hash-btn" type="button" data-hash-target="sha-userscript">Sao chép</button>
+          <button class="copy-hash-btn" type="button" data-hash-target="sha-userscript" data-i18n="copy_hash">Sao chép</button>
         </div>
         <div class="sha-item">
           <div class="sha-meta">
             <div class="sha-name">duckchess-sf19-v277.js</div>
             <code id="sha-engine" class="sha-code">e1a523a4980833faa830054d793ba7e8a79f79fa8e925ccb8bea546ea7f079c5</code>
           </div>
-          <button class="copy-hash-btn" type="button" data-hash-target="sha-engine">Sao chép</button>
+          <button class="copy-hash-btn" type="button" data-hash-target="sha-engine" data-i18n="copy_hash">Sao chép</button>
         </div>
         <div class="sha-item">
           <div class="sha-meta">
             <div class="sha-name">duckchess-extension.zip</div>
-            <code id="sha-zip" class="sha-code">1c17e2a9ec9252c5f5a185c83de304d9040da3bb57eea6b09cf77671d41083d1</code>
+            <code id="sha-zip" class="sha-code">ec779a490e008ea71cb13b3f4ce69ed05c1d79f8ba29e1257a0834c022c6ef6c</code>
           </div>
-          <button class="copy-hash-btn" type="button" data-hash-target="sha-zip">Sao chép</button>
+          <button class="copy-hash-btn" type="button" data-hash-target="sha-zip" data-i18n="copy_hash">Sao chép</button>
         </div>
       </div>
     </details>
 
     <div class="foot-links">
-      <a href="privacy.html">Privacy Policy</a>
+      <a href="privacy.html" data-i18n="privacy_link">Privacy Policy</a>
     </div>
   </main>
 
