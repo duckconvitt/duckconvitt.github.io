@@ -8811,6 +8811,8 @@
     ".dc-vn-pane{display:flex;flex-direction:column;gap:8px;}",
     ".dc-qr-wrap{display:flex;flex-direction:column;align-items:center;gap:7px;padding:9px;border-radius:11px;background:rgba(26,36,27,0.85);border:1px solid rgba(150,198,62,0.28);}",
     ".dc-qr-img{width:174px;height:auto;min-height:174px;border-radius:9px;background:#FFFFFF;padding:5px;display:block;object-fit:contain;}",
+    ".dc-qr-svg-box{width:176px;height:176px;border-radius:10px;background:#FFFFFF;padding:8px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,0.32);}",
+    ".dc-qr-svg-box svg{width:100%;height:100%;display:block;shape-rendering:crispEdges;}",
     ".dc-tx-grid{width:100%;display:flex;flex-direction:column;gap:4px;font-size:11px;color:#D6E5CC;}",
     ".dc-tx-line{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 7px;border-radius:7px;background:rgba(15,22,16,0.85);border:1px solid rgba(150,198,62,0.18);}",
     ".dc-tx-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:800;color:#D9FF48;letter-spacing:0.3px;}",
@@ -9240,6 +9242,380 @@
     } catch (_) {
       return false;
     }
+  }
+
+  // =========================================================================
+  // CSP/COEP-Immune Pure-SVG EMVCo VietQR Generator (NAPAS 247 + ISO 18004)
+  // =========================================================================
+  const VIETQR_BANK_BINS = {
+    MB: "970422", MBBANK: "970422",
+    VCB: "970436", VIETCOMBANK: "970436",
+    TCB: "970407", TECHCOMBANK: "970407",
+    ACB: "970416",
+    BIDV: "970418",
+    ICB: "970415", CTG: "970415", VIETINBANK: "970415",
+    VPB: "970432", VPBANK: "970432",
+    TPB: "970423", TPBANK: "970423",
+    STB: "970403", SACOMBANK: "970403",
+    VBA: "970405", AGRIBANK: "970405",
+    OCB: "970448", MSB: "970426", SHB: "970443", VIB: "970441", HDB: "970437"
+  };
+
+  function emvTlv(id, val) {
+    const s = String(val || "");
+    const len = s.length < 10 ? "0" + s.length : String(s.length);
+    return id + len + s;
+  }
+
+  function emvCrc16Ccitt(str) {
+    let crc = 0xffff;
+    for (let i = 0; i < str.length; i++) {
+      crc ^= (str.charCodeAt(i) & 0xff) << 8;
+      for (let b = 0; b < 8; b++) {
+        crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+      }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, "0");
+  }
+
+  function buildVietQrEmvPayload(pay) {
+    if (!pay || typeof pay !== "object") return "";
+    if (typeof pay.qrPayload === "string" && pay.qrPayload.indexOf("000201") === 0) {
+      return pay.qrPayload;
+    }
+    const upperBank = String(pay.bankId || "").trim().toUpperCase();
+    const bin = /^\d{6}$/.test(upperBank) ? upperBank : (VIETQR_BANK_BINS[upperBank] || "");
+    const acc = String(pay.accountNo || "").trim();
+    const amt = String(Math.max(1, Math.floor(Number(pay.amountVnd || 20000) || 20000)));
+    const memo = String(pay.transferContent || "").trim();
+    if (!bin || !acc || !memo || /^DUCK-+$/.test(memo)) return "";
+
+    const benef = emvTlv("00", bin) + emvTlv("01", acc);
+    const mai = emvTlv("00", "A000000727") + emvTlv("01", benef) + emvTlv("02", "QRIBFTTA");
+    const addData = emvTlv("08", memo);
+    const body =
+      emvTlv("00", "01") +
+      emvTlv("01", "12") +
+      emvTlv("38", mai) +
+      emvTlv("53", "704") +
+      emvTlv("54", amt) +
+      emvTlv("58", "VN") +
+      emvTlv("62", addData) +
+      "6304";
+    return body + emvCrc16Ccitt(body);
+  }
+
+  const QR_CAP_M = [0, 14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
+  const QR_TOTAL_CW = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];
+  const QR_EC_BLK_M = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+  const QR_BLOCKS_M = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+  const QR_ALIGN_POS = [
+    [], [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+    [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]
+  ];
+  const QR_GF_EXP = new Uint8Array(512);
+  const QR_GF_LOG = new Uint8Array(256);
+  (function initQrGalois() {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      QR_GF_EXP[i] = x;
+      QR_GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+  })();
+
+  function qrGfMul(a, b) {
+    return a === 0 || b === 0 ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+  }
+
+  function qrComputeEc(data, ecLen) {
+    let poly = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const f = QR_GF_EXP[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= qrGfMul(poly[j], f);
+      }
+      poly = next;
+    }
+    const res = new Uint8Array(ecLen);
+    for (let i = 0; i < data.length; i++) {
+      const factor = data[i] ^ res[0];
+      res.copyWithin(0, 1);
+      res[ecLen - 1] = 0;
+      if (factor !== 0) {
+        for (let j = 0; j < ecLen; j++) res[j] ^= qrGfMul(poly[j + 1], factor);
+      }
+    }
+    return res;
+  }
+
+  function encodeQrMatrix(text) {
+    const bytes = [];
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c <= 0x7f) bytes.push(c);
+      else return null;
+    }
+    let ver = 1;
+    while (ver <= 10 && bytes.length > QR_CAP_M[ver]) ver++;
+    if (ver > 10) return null;
+
+    const totalCw = QR_TOTAL_CW[ver];
+    const ecPerBlk = QR_EC_BLK_M[ver];
+    const numBlocks = QR_BLOCKS_M[ver];
+    const dataCw = totalCw - ecPerBlk * numBlocks;
+
+    const bits = [];
+    function pushBits(val, len) {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+    }
+    pushBits(4, 4);
+    pushBits(bytes.length, ver <= 9 ? 8 : 16);
+    for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+    const maxDataBits = dataCw * 8;
+    const termLen = Math.min(4, maxDataBits - bits.length);
+    for (let i = 0; i < termLen; i++) bits.push(0);
+    while (bits.length % 8 !== 0) bits.push(0);
+    let padToggle = 0;
+    while (bits.length < maxDataBits) {
+      pushBits(padToggle ? 0x11 : 0xec, 8);
+      padToggle ^= 1;
+    }
+
+    const rawData = new Uint8Array(dataCw);
+    for (let i = 0; i < dataCw; i++) {
+      let b = 0;
+      for (let k = 0; k < 8; k++) b = (b << 1) | bits[i * 8 + k];
+      rawData[i] = b;
+    }
+
+    const shortLen = Math.floor(dataCw / numBlocks);
+    const numLong = dataCw % numBlocks;
+    const numShort = numBlocks - numLong;
+    const dataBlocks = [];
+    const ecBlocks = [];
+    let off = 0;
+    for (let b = 0; b < numBlocks; b++) {
+      const len = shortLen + (b >= numShort ? 1 : 0);
+      const blk = rawData.subarray(off, off + len);
+      off += len;
+      dataBlocks.push(blk);
+      ecBlocks.push(qrComputeEc(blk, ecPerBlk));
+    }
+
+    const finalCw = [];
+    const maxBlk = shortLen + (numLong > 0 ? 1 : 0);
+    for (let i = 0; i < maxBlk; i++) {
+      for (let b = 0; b < numBlocks; b++) {
+        if (i < dataBlocks[b].length) finalCw.push(dataBlocks[b][i]);
+      }
+    }
+    for (let i = 0; i < ecPerBlk; i++) {
+      for (let b = 0; b < numBlocks; b++) finalCw.push(ecBlocks[b][i]);
+    }
+
+    const size = ver * 4 + 17;
+    const modules = [];
+    const isFunc = [];
+    for (let r = 0; r < size; r++) {
+      modules.push(new Int8Array(size));
+      isFunc.push(new Uint8Array(size));
+    }
+
+    function setMod(r, c, dark, func) {
+      if (r < 0 || r >= size || c < 0 || c >= size) return;
+      modules[r][c] = dark ? 1 : -1;
+      if (func) isFunc[r][c] = 1;
+    }
+
+    function drawFinder(tr, tc) {
+      for (let r = -1; r <= 7; r++) {
+        for (let c = -1; c <= 7; c++) {
+          const rr = tr + r, cc = tc + c;
+          if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+          const inOuter = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+          const isBorder = inOuter && (r === 0 || r === 6 || c === 0 || c === 6);
+          const isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+          setMod(rr, cc, isBorder || isCenter, true);
+        }
+      }
+    }
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    for (let i = 8; i < size - 8; i++) {
+      setMod(6, i, i % 2 === 0, true);
+      setMod(i, 6, i % 2 === 0, true);
+    }
+
+    const alignCoords = QR_ALIGN_POS[ver];
+    for (let ai = 0; ai < alignCoords.length; ai++) {
+      for (let aj = 0; aj < alignCoords.length; aj++) {
+        const ar = alignCoords[ai], ac = alignCoords[aj];
+        if (isFunc[ar][ac]) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            setMod(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1, true);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i <= 8; i++) {
+      if (i !== 6) {
+        isFunc[8][i] = 1;
+        isFunc[i][8] = 1;
+      }
+    }
+    for (let i = size - 8; i < size; i++) {
+      isFunc[8][i] = 1;
+      isFunc[i][8] = 1;
+    }
+    setMod(size - 8, 8, true, true);
+
+    if (ver >= 7) {
+      let rem = ver;
+      for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+      const vBits = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) {
+        const bit = ((vBits >>> i) & 1) === 1;
+        const a = size - 11 + (i % 3);
+        const b = Math.floor(i / 3);
+        setMod(a, b, bit, true);
+        setMod(b, a, bit, true);
+      }
+    }
+
+    const bitStream = [];
+    for (let i = 0; i < finalCw.length; i++) {
+      for (let k = 7; k >= 0; k--) bitStream.push((finalCw[i] >>> k) & 1);
+    }
+    let bitIdx = 0;
+    let upward = true;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? size - 1 - step : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = right - dx;
+          if (!isFunc[r][c]) {
+            const bit = bitIdx < bitStream.length ? bitStream[bitIdx++] : 0;
+            modules[r][c] = bit ? 1 : -1;
+          }
+        }
+      }
+      upward = !upward;
+    }
+
+    let bestGrid = null;
+    let bestPen = Infinity;
+    for (let maskId = 0; maskId < 8; maskId++) {
+      const grid = [];
+      for (let r = 0; r < size; r++) {
+        const row = new Uint8Array(size);
+        for (let c = 0; c < size; c++) {
+          if (isFunc[r][c]) {
+            row[c] = modules[r][c] === 1 ? 1 : 0;
+          } else {
+            let inv = false;
+            if (maskId === 0) inv = (r + c) % 2 === 0;
+            else if (maskId === 1) inv = r % 2 === 0;
+            else if (maskId === 2) inv = c % 3 === 0;
+            else if (maskId === 3) inv = (r + c) % 3 === 0;
+            else if (maskId === 4) inv = (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+            else if (maskId === 5) inv = ((r * c) % 2) + ((r * c) % 3) === 0;
+            else if (maskId === 6) inv = (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+            else inv = (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+            const dark = modules[r][c] === 1;
+            row[c] = (inv ? !dark : dark) ? 1 : 0;
+          }
+        }
+        grid.push(row);
+      }
+
+      const fmtData = maskId;
+      let rem = fmtData;
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const fmtBits = ((fmtData << 10) | rem) ^ 0x5412;
+      for (let i = 0; i <= 5; i++) grid[8][i] = (fmtBits >>> i) & 1;
+      grid[8][7] = (fmtBits >>> 6) & 1;
+      grid[8][8] = (fmtBits >>> 7) & 1;
+      grid[7][8] = (fmtBits >>> 8) & 1;
+      for (let i = 9; i < 15; i++) grid[14 - i][8] = (fmtBits >>> i) & 1;
+      for (let i = 0; i < 7; i++) grid[size - 1 - i][8] = (fmtBits >>> i) & 1;
+      for (let i = 7; i < 15; i++) grid[8][size - 15 + i] = (fmtBits >>> i) & 1;
+
+      let pen = 0;
+      let darkCount = 0;
+      for (let r = 0; r < size; r++) {
+        let run = 1;
+        for (let c = 0; c < size; c++) {
+          darkCount += grid[r][c];
+          if (c > 0 && grid[r][c] === grid[r][c - 1]) run++;
+          else { if (run >= 5) pen += 3 + (run - 5); run = 1; }
+        }
+        if (run >= 5) pen += 3 + (run - 5);
+      }
+      for (let c = 0; c < size; c++) {
+        let run = 1;
+        for (let r = 1; r < size; r++) {
+          if (grid[r][c] === grid[r - 1][c]) run++;
+          else { if (run >= 5) pen += 3 + (run - 5); run = 1; }
+        }
+        if (run >= 5) pen += 3 + (run - 5);
+      }
+      for (let r = 0; r < size - 1; r++) {
+        for (let c = 0; c < size - 1; c++) {
+          const s = grid[r][c] + grid[r][c + 1] + grid[r + 1][c] + grid[r + 1][c + 1];
+          if (s === 0 || s === 4) pen += 3;
+        }
+      }
+      pen += Math.floor(Math.abs((darkCount * 100) / (size * size) - 50) / 5) * 10;
+      if (pen < bestPen) {
+        bestPen = pen;
+        bestGrid = grid;
+      }
+    }
+    return bestGrid;
+  }
+
+  function buildQrSvgElement(doc, payloadText) {
+    const grid = encodeQrMatrix(payloadText);
+    if (!grid) return null;
+    const size = grid.length;
+    const quiet = 2;
+    const full = size + quiet * 2;
+    const svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + full + " " + full);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "VietQR");
+
+    const bg = doc.createElementNS(SVG_NS, "rect");
+    bg.setAttribute("x", "0");
+    bg.setAttribute("y", "0");
+    bg.setAttribute("width", String(full));
+    bg.setAttribute("height", String(full));
+    bg.setAttribute("fill", "#FFFFFF");
+    svg.appendChild(bg);
+
+    const dParts = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (grid[r][c]) {
+          dParts.push("M" + (c + quiet) + "," + (r + quiet) + "h1v1h-1z");
+        }
+      }
+    }
+    const path = doc.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", dParts.join(""));
+    path.setAttribute("fill", "#0B120C");
+    svg.appendChild(path);
+    return svg;
   }
 
   function formatEvalBadge(evaluation) {
@@ -10006,7 +10382,8 @@
     this._payVnPaneEl = createEl(doc, "div", "dc-vn-pane");
 
     const qrWrap = createEl(doc, "div", "dc-qr-wrap");
-    this._qrImgEl = createEl(doc, "img", "dc-qr-img");
+    this._qrSvgBoxEl = createEl(doc, "div", "dc-qr-svg-box dc-hidden");
+    this._qrImgEl = createEl(doc, "img", "dc-qr-img dc-hidden");
     this._qrImgEl.alt = "VietQR";
     this._qrFallbackEl = createEl(
       doc,
@@ -10043,6 +10420,7 @@
     txGrid.appendChild(rowBank);
     txGrid.appendChild(rowCode);
 
+    qrWrap.appendChild(this._qrSvgBoxEl);
     qrWrap.appendChild(this._qrImgEl);
     qrWrap.appendChild(this._qrFallbackEl);
     qrWrap.appendChild(txGrid);
@@ -11242,7 +11620,21 @@
     this._payBankEl.textContent =
       bankParts.length > 0 ? bankParts.join(" \u00B7 ") : "VietQR";
 
-    if (pay.configured && isValidVietQrImageUrl(pay.qrImageUrl)) {
+    const emvPayload = pay.configured ? buildVietQrEmvPayload(pay) : "";
+    if (emvPayload) {
+      if (this._lastQrPayload !== emvPayload) {
+        this._lastQrPayload = emvPayload;
+        while (this._qrSvgBoxEl.firstChild) this._qrSvgBoxEl.removeChild(this._qrSvgBoxEl.firstChild);
+        const svgNode = buildQrSvgElement(this._doc, emvPayload);
+        if (svgNode) {
+          this._qrSvgBoxEl.appendChild(svgNode);
+        }
+      }
+      this._qrSvgBoxEl.classList.remove("dc-hidden");
+      this._qrImgEl.classList.add("dc-hidden");
+      this._qrFallbackEl.classList.add("dc-hidden");
+    } else if (pay.configured && isValidVietQrImageUrl(pay.qrImageUrl)) {
+      this._qrSvgBoxEl.classList.add("dc-hidden");
       this._qrImgEl.classList.remove("dc-hidden");
       this._qrFallbackEl.classList.add("dc-hidden");
       if (this._lastQrUrl !== pay.qrImageUrl) {
@@ -11250,8 +11642,10 @@
         this._qrImgEl.src = pay.qrImageUrl;
       }
     } else {
+      this._qrSvgBoxEl.classList.add("dc-hidden");
       this._qrImgEl.removeAttribute("src");
       this._lastQrUrl = "";
+      this._lastQrPayload = "";
       this._qrImgEl.classList.add("dc-hidden");
       this._qrFallbackEl.classList.remove("dc-hidden");
     }
