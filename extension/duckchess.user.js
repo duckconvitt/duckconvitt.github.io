@@ -336,7 +336,7 @@
     showPremove: true,
     arrowOpacity: 88,             // 25..100 (%)
     multiPv: 3,                   // 1..3 arrows
-    lang: "auto",                 // "auto" | "vi" | "en"
+    lang: "vi",                   // "vi" (default) | "en"
     collapsed: false,
     hudPos: null                  // { xRatio: number, yPx: number } | null
   });
@@ -371,7 +371,7 @@
       src.speedMode === "fast" || src.speedMode === "slow" || src.speedMode === "normal"
         ? src.speedMode
         : "normal";
-    const lang = src.lang === "vi" || src.lang === "en" ? src.lang : "auto";
+    const lang = src.lang === "en" ? "en" : "vi";
     return {
       enabled: src.enabled !== undefined ? Boolean(src.enabled) : true,
       elo: clampInt(src.elo, 800, 3200, 2600),
@@ -571,9 +571,8 @@
  * Stage 2 Locked Bilingual i18n Dictionary & Language Resolver (`vi` / `en`, v2.8.0)
  *
  * Behavior:
- * - `lang = "auto"` resolves `"vi"` if the user's browser primary language is Vietnamese (`vi*`),
- *   otherwise defaults cleanly to `"en"` for all international users.
- * - Users (and creators recording English content from Vietnam) can toggle `VI | EN` in 1 click.
+ * - Defaults to Vietnamese (`"vi"`) across all browsers and OS locales (`"auto"` / unset -> `"vi"`).
+ * - Users can still toggle `VI | EN` in 1 click (`langSetting === "en"` -> `"en"`).
  */
 (function (root) {
   "use strict";
@@ -581,21 +580,11 @@
   const NS = (root.DuckChess = root.DuckChess || {});
 
   NS.detectBrowserLang = function detectBrowserLang() {
-    try {
-      if (typeof navigator !== "undefined" && navigator) {
-        const list = Array.isArray(navigator.languages) && navigator.languages.length > 0
-          ? navigator.languages
-          : [navigator.language || navigator.userLanguage || ""];
-        const primary = String(list[0] || "").trim().toLowerCase();
-        if (primary.startsWith("vi")) return "vi";
-      }
-    } catch (_) {}
-    return "en";
+    return "vi";
   };
 
   NS.resolveLang = function resolveLang(langSetting) {
-    if (langSetting === "vi" || langSetting === "en") return langSetting;
-    return NS.detectBrowserLang();
+    return langSetting === "en" ? "en" : "vi";
   };
 
   const DICT = {
@@ -643,7 +632,7 @@
       payVipTitleLimit: "Đã hết {limit}/{limit} ván miễn phí hôm nay",
       payVipTitleNormal: "Mở khóa DuckChess VIP Không giới hạn",
       payVipDescVn: "Hồi lại {limit} ván lúc 00:00 giờ VN — hoặc quét VietQR 20.000đ chơi không giới hạn suốt 30 ngày!",
-      payVipDescIntl: "Free quota resets at 00:00 UTC+7 — hoặc mở khóa VIP Không giới hạn 30 ngày qua Apple Pay / Thẻ Quốc tế ($3.99/tháng)!",
+      payVipDescIntl: "Hồi lại {limit} ván lúc 00:00 giờ VN — hoặc mở khóa VIP Không giới hạn 30 ngày qua Apple Pay / Thẻ Quốc tế ($3.99/tháng)!",
       payMethodTabVn: "VietQR (20.000đ)",
       payMethodTabIntl: "Apple Pay / Thẻ ($3.99)",
       payRowAmount: "Số tiền:",
@@ -840,8 +829,8 @@
 
   NS.t = function translate(key, langOrSetting, vars) {
     const lang = NS.resolveLang(langOrSetting);
-    const table = DICT[lang] || DICT.en;
-    let str = table[key] !== undefined ? table[key] : (DICT.en[key] !== undefined ? DICT.en[key] : key);
+    const table = DICT[lang] || DICT.vi;
+    let str = table[key] !== undefined ? table[key] : (DICT.vi[key] !== undefined ? DICT.vi[key] : key);
     if (vars && typeof vars === "object") {
       for (const k of Object.keys(vars)) {
         str = str.split("{" + k + "}").join(String(vars[k]));
@@ -5377,6 +5366,11 @@
     return new Date(shifted).toISOString().slice(0, 10);
   }
 
+  function sanitizeIntlPaymentInfo(rawIntl) {
+    if (!rawIntl || typeof rawIntl !== "object") return null;
+    return Object.assign({}, rawIntl, { fallbackCheckoutUrl: null });
+  }
+
   // Proactively scrub legacy v2.6.0/v2.6.1 sessionStorage keys if present
   try {
     if (typeof sessionStorage !== "undefined") {
@@ -5422,11 +5416,30 @@
           : typeof NS.loadSettings === "function"
           ? NS.loadSettings().lang
           : undefined;
-      return typeof NS.resolveLang === "function" ? NS.resolveLang(candidate) : "en";
+      return typeof NS.resolveLang === "function"
+        ? NS.resolveLang(candidate)
+        : candidate === "en"
+        ? "en"
+        : "vi";
     }
 
     _loc(viText, enText, langSetting) {
       return this._resolveActiveLang(langSetting) === "vi" ? viText : enText;
+    }
+
+    _isAllowedPolarCheckoutUrl(rawUrl) {
+      const trimmed = String(rawUrl || "").trim();
+      if (!trimmed || /\s/.test(trimmed)) return false;
+      let u = null;
+      try {
+        u = new URL(trimmed);
+      } catch (_) {
+        return false;
+      }
+      if (u.protocol !== "https:") return false;
+      if (u.username || u.password) return false;
+      const host = String(u.hostname || "").toLowerCase();
+      return host === "polar.sh" || host.slice(-9) === ".polar.sh";
     }
 
     hasToken() {
@@ -5477,7 +5490,9 @@
               dateVn: String(q.dateVn || getVietnamDateLocal()),
               nextResetAtMs: clampNonNegInt(q.nextResetAtMs, 9999999999999, 0),
               payment: q.payment && typeof q.payment === "object" ? q.payment : null,
-              intlPayment: q.intlPayment || (this._quota && this._quota.intlPayment) || null,
+              intlPayment: sanitizeIntlPaymentInfo(
+                q.intlPayment || (this._quota && this._quota.intlPayment) || null
+              ),
               recommendedPaymentProvider:
                 q.recommendedPaymentProvider ||
                 (this._quota && this._quota.recommendedPaymentProvider) ||
@@ -5583,7 +5598,9 @@
         dateVn: String(q.dateVn || getVietnamDateLocal()),
         nextResetAtMs: clampNonNegInt(q.nextResetAtMs, 9999999999999, 0),
         payment: q.payment || (this._quota && this._quota.payment) || null,
-        intlPayment: q.intlPayment || (this._quota && this._quota.intlPayment) || null,
+        intlPayment: sanitizeIntlPaymentInfo(
+          q.intlPayment || (this._quota && this._quota.intlPayment) || null
+        ),
         recommendedPaymentProvider:
           q.recommendedPaymentProvider ||
           (this._quota && this._quota.recommendedPaymentProvider) ||
@@ -5953,24 +5970,9 @@
         res && res.ok && res.data && typeof res.data.checkoutUrl === "string"
           ? res.data.checkoutUrl.trim()
           : "";
-      if (checkoutUrl.indexOf("https://") === 0) {
-        this._lastPolarCheckoutId = String(res.data.checkoutId || "");
+      if (this._isAllowedPolarCheckoutUrl(checkoutUrl)) {
+        this._lastPolarCheckoutId = String((res && res.data && res.data.checkoutId) || "");
         navigateCheckout(checkoutUrl);
-        this._startBillingPolling();
-        this._emitChange();
-        return true;
-      }
-
-      const is503OrNetworkErr =
-        !res || res.status === 0 || res.status === 503 || res.status === 502 || res.status === 504;
-      const fallbackUrl =
-        this._quota &&
-        this._quota.intlPayment &&
-        typeof this._quota.intlPayment.fallbackCheckoutUrl === "string"
-          ? this._quota.intlPayment.fallbackCheckoutUrl.trim()
-          : "";
-      if (is503OrNetworkErr && fallbackUrl.indexOf("https://") === 0) {
-        navigateCheckout(fallbackUrl);
         this._startBillingPolling();
         this._emitChange();
         return true;
@@ -8619,7 +8621,7 @@
     if (typeof NS.resolveLang === "function") {
       return NS.resolveLang(langSetting);
     }
-    return langSetting === "vi" ? "vi" : "en";
+    return langSetting === "en" ? "en" : "vi";
   }
 
   function getSpeedMeta(speedKey, lang) {
@@ -9501,15 +9503,9 @@
     return null;
   };
 
-  FloatingHud.prototype._resolveActivePayMode = function _resolveActivePayMode(lang, aq) {
+  FloatingHud.prototype._resolveActivePayMode = function _resolveActivePayMode() {
     if (this._userPickedPayMode === "intl" || this._userPickedPayMode === "vn") {
       return this._userPickedPayMode;
-    }
-    if (
-      lang === "en" ||
-      (aq && aq.recommendedPaymentProvider === "polar" && lang !== "vi")
-    ) {
-      return "intl";
     }
     return "vn";
   };
@@ -9929,7 +9925,7 @@
     const hdr = createEl(doc, "div", "dc-pay-hdr");
     const hdrText = createEl(doc, "div");
     this._payTitleEl = createEl(doc, "div", "dc-pay-title", tr("payVipTitleNormal", lang));
-    this._paySubEl = createEl(doc, "div", "dc-pay-sub", tr("payVipDescIntl", lang, { limit: 5 }));
+    this._paySubEl = createEl(doc, "div", "dc-pay-sub", tr("payVipDescVn", lang, { limit: 5 }));
     hdrText.appendChild(this._payTitleEl);
     hdrText.appendChild(this._paySubEl);
 
@@ -9940,27 +9936,31 @@
     hdr.appendChild(hdrText);
     hdr.appendChild(this._btnClosePay);
 
-    // 2-Tab Payment Method Switcher: Tab 1 = Apple Pay / Card ($3.99), Tab 2 = VietQR (20.000đ)
+    // 2-Tab Payment Method Switcher: Tab 1 (Default) = VietQR (20.000đ), Tab 2 = Apple Pay / Card ($3.99)
     const tabs = createEl(doc, "div", "dc-pay-tabs");
     tabs.setAttribute("role", "tablist");
-
-    this._tabPayIntl = createEl(doc, "button", "dc-pay-tab", tr("payMethodTabIntl", lang));
-    this._tabPayIntl.type = "button";
-    this._tabPayIntl.setAttribute("role", "tab");
-    this._tabPayIntl.setAttribute("data-pay-tab", "intl");
 
     this._tabPayVn = createEl(doc, "button", "dc-pay-tab", tr("payMethodTabVn", lang));
     this._tabPayVn.type = "button";
     this._tabPayVn.setAttribute("role", "tab");
     this._tabPayVn.setAttribute("data-pay-tab", "vn");
+    this._tabPayVn.setAttribute("data-selected", "true");
+    this._tabPayVn.setAttribute("aria-selected", "true");
 
-    tabs.appendChild(this._tabPayIntl);
+    this._tabPayIntl = createEl(doc, "button", "dc-pay-tab", tr("payMethodTabIntl", lang));
+    this._tabPayIntl.type = "button";
+    this._tabPayIntl.setAttribute("role", "tab");
+    this._tabPayIntl.setAttribute("data-pay-tab", "intl");
+    this._tabPayIntl.setAttribute("data-selected", "false");
+    this._tabPayIntl.setAttribute("aria-selected", "false");
+
     tabs.appendChild(this._tabPayVn);
+    tabs.appendChild(this._tabPayIntl);
 
     // =========================================================================
-    // TAB 1 PANE: International Checkout (Polar — Apple Pay / Google Pay / Card $3.99)
+    // TAB 2 PANE: International Checkout (Polar — Apple Pay / Google Pay / Card $3.99)
     // =========================================================================
-    this._payIntlPaneEl = createEl(doc, "div", "dc-intl-card");
+    this._payIntlPaneEl = createEl(doc, "div", "dc-intl-card dc-hidden");
 
     const badgesPill = createEl(doc, "div", "dc-intl-badges");
     badgesPill.appendChild(buildUiIconSvg(doc, "card"));
@@ -10001,9 +10001,9 @@
     this._payIntlPaneEl.appendChild(intlActions);
 
     // =========================================================================
-    // TAB 2 PANE: Vietnam Banking (VietQR 20.000đ / 30 days)
+    // TAB 1 PANE (DEFAULT): Vietnam Banking (VietQR 20.000đ / 30 days)
     // =========================================================================
-    this._payVnPaneEl = createEl(doc, "div", "dc-vn-pane dc-hidden");
+    this._payVnPaneEl = createEl(doc, "div", "dc-vn-pane");
 
     const qrWrap = createEl(doc, "div", "dc-qr-wrap");
     this._qrImgEl = createEl(doc, "img", "dc-qr-img");
@@ -10071,8 +10071,8 @@
 
     pay.appendChild(hdr);
     pay.appendChild(tabs);
-    pay.appendChild(this._payIntlPaneEl);
     pay.appendChild(this._payVnPaneEl);
+    pay.appendChild(this._payIntlPaneEl);
     return pay;
   };
 
@@ -11429,8 +11429,8 @@
         settings: this.settings,
         onSettingsChange: (nextSettings, patch) => this._handleSettingsChange(nextSettings, patch),
         onSync: () => this.forceSync(),
-        onLoginClick: () => {
-          if (this.authQuota) this.authQuota.openLoginPopup();
+        onLoginClick: (lang) => {
+          if (this.authQuota) this.authQuota.openLoginPopup(lang || this.settings.lang);
         },
         onPasteToken: (tok) => {
           if (this.authQuota) this.authQuota.applyManualToken(tok);
@@ -11601,6 +11601,7 @@
               ok: true,
               site: this.site,
               elo: this.settings.elo,
+              lang: this.settings.lang,
               engineTier: this.engine.getActiveTier(),
               authQuota: aqSnap
             });
