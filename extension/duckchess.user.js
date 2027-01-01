@@ -3768,7 +3768,7 @@
         };
       }
 
-      const budgetMs = Math.max(12, Math.min(30, Number(movetimeMs) || 26));
+      const budgetMs = Math.max(20, Math.min(85, Number(movetimeMs) || 65));
       const startTime = nowMs();
       const deadline = startTime + budgetMs;
 
@@ -3870,7 +3870,7 @@
       }
 
       if (depth <= 0) {
-        return this._quiesce(pos, alpha0, beta, 2, deadline, allowAbort);
+        return this._quiesce(pos, alpha0, beta, 4, deadline, allowAbort);
       }
 
       const moves = pos._getLegalMovesInternal();
@@ -4259,15 +4259,11 @@
     return out;
   }
 
-  function fetchRemoteTextViaGm(url) {
+  let _cachedRemoteEnginePayload = null;
+
+  function fetchViaSingleGm(gmFn, url) {
     return new Promise((resolve) => {
-      const gmXhr =
-        typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function"
-          ? GM.xmlHttpRequest.bind(GM)
-          : typeof GM_xmlhttpRequest === "function"
-          ? GM_xmlhttpRequest
-          : null;
-      if (!gmXhr) {
+      if (typeof gmFn !== "function") {
         resolve("");
         return;
       }
@@ -4279,12 +4275,17 @@
       };
       const timer = setTimeout(() => finish(""), 20000);
       try {
-        const maybePromise = gmXhr({
+        const maybePromise = gmFn({
           method: "GET",
           url: url,
+          timeout: 18000,
           onload: (res) => {
             clearTimeout(timer);
-            finish(res && res.status >= 200 && res.status < 300 ? String(res.responseText || "") : "");
+            const body =
+              res && res.status >= 200 && res.status < 300
+                ? String(res.responseText || (typeof res.response === "string" ? res.response : "") || "")
+                : "";
+            finish(body);
           },
           onerror: () => {
             clearTimeout(timer);
@@ -4300,7 +4301,10 @@
             .then((res) => {
               clearTimeout(timer);
               if (res && res.status >= 200 && res.status < 300) {
-                finish(String(res.responseText || ""));
+                const body = String(
+                  res.responseText || (typeof res.response === "string" ? res.response : "") || ""
+                );
+                if (body) finish(body);
               }
             })
             .catch(() => {
@@ -4313,6 +4317,33 @@
         finish("");
       }
     });
+  }
+
+  async function fetchRemoteTextViaGm(url) {
+    const gmLegacy = typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
+    const gmModern =
+      typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function"
+        ? GM.xmlHttpRequest.bind(GM)
+        : null;
+
+    if (gmLegacy) {
+      const txt = await fetchViaSingleGm(gmLegacy, url);
+      if (txt) return txt;
+    }
+    if (gmModern && gmModern !== gmLegacy) {
+      const txt = await fetchViaSingleGm(gmModern, url);
+      if (txt) return txt;
+    }
+    if (typeof fetch === "function") {
+      try {
+        const resp = await fetch(url, { mode: "cors", cache: "force-cache", credentials: "omit" });
+        if (resp && resp.ok) {
+          const txt = await resp.text();
+          if (txt) return txt;
+        }
+      } catch (_) {}
+    }
+    return "";
   }
 
   function isMobileViewport() {
@@ -4328,9 +4359,14 @@
       this.fallbackEngine = new FallbackTacticalEngine();
       this._cache = new Map(); // 64-entry LRU keyed by `${fen}|${elo}|${multiPv}`
       this._worker = null;
+      this._inProcSend = null;
       this._workerBlobUrl = null;
       this._workerReady = false;
       this._workerPermanentlyFailed = false;
+      this._bootFailures = 0;
+      this._nextBootRetryAt = 0;
+      this._deferredBootTimer = null;
+      this._readyListeners = [];
       this._tier = "fallback";
       this._bootPromise = null;
 
@@ -4400,30 +4436,75 @@
       return this._workerReady ? this._tier : "fallback";
     }
 
+    onReady(listener) {
+      if (typeof listener !== "function") return;
+      if (this._readyListeners.indexOf(listener) === -1) {
+        this._readyListeners.push(listener);
+      }
+      if (this._workerReady && this._tier !== "fallback") {
+        try {
+          listener(this._tier);
+        } catch (_) {}
+      }
+    }
+
+    _notifyReadyListeners(tier) {
+      if (!tier || tier === "fallback") return;
+      for (let i = 0; i < this._readyListeners.length; i++) {
+        try {
+          this._readyListeners[i](tier);
+        } catch (_) {}
+      }
+    }
+
     init() {
       if (this._workerReady) return Promise.resolve(this._tier);
       if (this._workerPermanentlyFailed) return Promise.resolve("fallback");
+      if (!this._bootPromise && Date.now() < this._nextBootRetryAt) {
+        return Promise.resolve("fallback");
+      }
       if (!this._bootPromise) {
-        this._bootPromise = this._bootThreeTierWorker();
+        this._bootPromise = this._bootThreeTierWorker()
+          .then((tier) => {
+            if (!tier || tier === "fallback") {
+              this._bootPromise = null;
+              this._bootFailures++;
+              if (this._bootFailures >= 3) {
+                this._workerPermanentlyFailed = true;
+              } else {
+                this._nextBootRetryAt = Date.now() + 4500;
+              }
+            } else {
+              this._bootFailures = 0;
+              this._nextBootRetryAt = 0;
+              this._notifyReadyListeners(tier);
+            }
+            return tier || "fallback";
+          })
+          .catch(() => {
+            this._bootPromise = null;
+            this._bootFailures++;
+            if (this._bootFailures >= 3) {
+              this._workerPermanentlyFailed = true;
+            } else {
+              this._nextBootRetryAt = Date.now() + 4500;
+            }
+            return "fallback";
+          });
       }
       return this._bootPromise;
     }
 
     async _bootThreeTierWorker() {
-      if (!hasWebWorkerAndBlob()) {
-        this._workerPermanentlyFailed = true;
-        this._tier = "fallback";
-        return "fallback";
-      }
-
       const mobileCap = isIosOrMobileDevice();
       const targetInitPages = mobileCap ? 768 : 2048;   // 48 MB on iOS/Mobile vs 128 MB on Desktop
       const targetMaxPages = mobileCap ? 1024 : 4096;   // 64 MB cap on iOS/Mobile (no 2GB Gigacage!) vs 256 MB on Desktop
+      const canUseBlobWorker = hasWebWorkerAndBlob();
 
       // Tier 1: Extension URL Mode (MV3 Content Script / Firefox / Edge / Safari Web Extension)
       const extWasmJsUrl = getExtensionResourceUrl("engine/stockfish.wasm.js");
       const extWasmBinUrl = getExtensionResourceUrl("engine/stockfish.wasm");
-      if (extWasmJsUrl && extWasmBinUrl && hasWebAssemblySupport() && typeof fetch === "function") {
+      if (canUseBlobWorker && extWasmJsUrl && extWasmBinUrl && hasWebAssemblySupport() && typeof fetch === "function") {
         try {
           const [jsResp, wasmResp] = await Promise.all([fetch(extWasmJsUrl), fetch(extWasmBinUrl)]);
           if (jsResp.ok && wasmResp.ok) {
@@ -4437,7 +4518,7 @@
 
       // Tier 1b: Extension ASM.js Blob fallback (engine/stockfish.js)
       const extJsUrl = getExtensionResourceUrl("engine/stockfish.js");
-      if (extJsUrl && typeof fetch === "function") {
+      if (canUseBlobWorker && extJsUrl && typeof fetch === "function") {
         try {
           const jsResp = await fetch(extJsUrl);
           if (jsResp.ok) {
@@ -4448,8 +4529,8 @@
         } catch (_) {}
       }
 
-      // Tier 2: Embedded / @require Self-Contained Gzip-Base64 WASM Mode (.user.js on iOS Safari Userscripts / Tampermonkey)
-      let embedded = NS.EMBEDDED_ENGINE;
+      // Tier 2: Embedded / @require / Remote-Fetched Gzip-Base64 WASM Mode (.user.js on iOS Safari Userscripts / Tampermonkey)
+      let embedded = NS.EMBEDDED_ENGINE || _cachedRemoteEnginePayload;
       if (
         (!embedded || !embedded.wasmGzB64) &&
         hasWebAssemblySupport()
@@ -4460,6 +4541,7 @@
           const wasmGzB64 = extractChunkedBase64Field(fetchedPayload, "wasmGzB64");
           if (wasmJsGzB64 && wasmGzB64) {
             embedded = { wasmJsGzB64, wasmGzB64 };
+            _cachedRemoteEnginePayload = embedded;
           }
         }
       }
@@ -4474,11 +4556,6 @@
         try {
           const wasmJsGzB64 = embedded.wasmJsGzB64;
           const wasmGzB64 = embedded.wasmGzB64;
-          // On iOS/Mobile Safari, immediately release ~3.4 MB UTF-16 Base64 strings from main-thread heap!
-          embedded = null;
-          if (mobileCap) {
-            NS.EMBEDDED_ENGINE = null;
-          }
           let jsText;
           let rawWasmBuf;
           if (mobileCap) {
@@ -4491,15 +4568,32 @@
               gunzipBase64(wasmGzB64, false)
             ]);
           }
-          const cappedBuf = capWasmMemoryBounds(rawWasmBuf, targetInitPages, targetMaxPages);
+          let cappedBuf = capWasmMemoryBounds(rawWasmBuf, targetInitPages, targetMaxPages);
           rawWasmBuf = null;
-          const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, cappedBuf, "wasm-embedded");
+
+          if (canUseBlobWorker) {
+            const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, cappedBuf, "wasm-embedded");
+            if (ok) {
+              jsText = "";
+              if (mobileCap) NS.EMBEDDED_ENGINE = null;
+              return this._tier;
+            }
+          }
+
+          // Tier 2b: In-Process Stockfish 19 WASM fallback when Safari WebExtension content scripts
+          // block `new Worker(blobUrl)` (`WebKitBlobResource error 1` / `safari-web-extension://` isolation)
+          const freshRawWasm = await gunzipBase64(wasmGzB64, false);
+          cappedBuf = capWasmMemoryBounds(freshRawWasm, targetInitPages, targetMaxPages);
+          const inProcOk = await this._spawnAndHandshakeInProcessWasm(jsText, cappedBuf, "wasm-inproc");
           jsText = "";
-          if (ok) return this._tier;
+          if (inProcOk) {
+            if (mobileCap) NS.EMBEDDED_ENGINE = null;
+            return this._tier;
+          }
         } catch (_) {}
       }
 
-      if (embedded && typeof embedded.jsGzB64 === "string" && embedded.jsGzB64.length > 0) {
+      if (canUseBlobWorker && embedded && typeof embedded.jsGzB64 === "string" && embedded.jsGzB64.length > 0) {
         try {
           const jsText = await gunzipBase64(embedded.jsGzB64, true);
           const ok = await this._spawnAndHandshakePlainJsBlobWorker(jsText, "js-embedded");
@@ -4507,8 +4601,7 @@
         } catch (_) {}
       }
 
-      // Tier 3: Pure-JS FallbackTacticalEngine
-      this._workerPermanentlyFailed = true;
+      // Tier 3: Pure-JS FallbackTacticalEngine (retried automatically up to 3 times with backoff)
       this._tier = "fallback";
       return "fallback";
     }
@@ -4542,7 +4635,7 @@
           }
         };
 
-        const bootTimer = setTimeout(() => finish(false), 6500);
+        const bootTimer = setTimeout(() => finish(false), isIosOrMobileDevice() ? 12000 : 6500);
 
         try {
           const wrappedCode = buildPreloadedWasmWorkerCode(wasmJsText);
@@ -4591,6 +4684,224 @@
           // Zero-copy transfer of wasmArrayBuffer directly into Worker (avoids +1.85 MB slice copy on iOS)
           w.postMessage({ __duck_wasm__: wasmArrayBuffer }, [wasmArrayBuffer]);
           w.postMessage("uci");
+        } catch (_) {
+          finish(false);
+        }
+      });
+    }
+
+    _spawnAndHandshakeInProcessWasm(wasmJsText, wasmArrayBuffer, tierName) {
+      return new Promise((resolve) => {
+        if (typeof Function !== "function" || !hasWebAssemblySupport() || !wasmArrayBuffer) {
+          resolve(false);
+          return;
+        }
+        this._terminateWorkerOnly();
+        let settled = false;
+        let sawUciOk = false;
+        let sendFn = null;
+        let active = true;
+
+        const finish = (success) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(bootTimer);
+          if (success && typeof sendFn === "function") {
+            this._inProcSend = sendFn;
+            this._workerReady = true;
+            this._tier = tierName;
+            this._configuredSkill = -1;
+            this._configuredLimitStrength = null;
+            this._configuredUciElo = -1;
+            this._configuredMultiPv = -1;
+            this._pendingBestMoves = 0;
+            resolve(true);
+          } else {
+            active = false;
+            this._terminateWorkerOnly();
+            resolve(false);
+          }
+        };
+
+        const bootTimer = setTimeout(() => finish(false), 12000);
+        const selfEngine = this;
+        const hashMb = isIosOrMobileDevice() ? 4 : 16;
+
+        try {
+          const fakeSelf = {
+            location: {
+              href: "https://duckchess.local/stockfish.wasm.js",
+              origin: "https://duckchess.local",
+              pathname: "/stockfish.wasm.js",
+              hash: ""
+            },
+            WorkerGlobalScope: function () {},
+            crypto: typeof crypto !== "undefined" ? crypto : undefined,
+            performance: typeof performance !== "undefined" ? performance : undefined,
+            TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
+            TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
+            Uint8Array: Uint8Array,
+            Int8Array: Int8Array,
+            Uint16Array: Uint16Array,
+            Int16Array: Int16Array,
+            Uint32Array: Uint32Array,
+            Int32Array: Int32Array,
+            Float32Array: Float32Array,
+            Float64Array: Float64Array,
+            ArrayBuffer: ArrayBuffer,
+            DataView: DataView,
+            Promise: Promise,
+            Error: Error,
+            TypeError: TypeError,
+            RangeError: RangeError,
+            Math: Math,
+            Date: Date,
+            JSON: JSON,
+            Object: Object,
+            Array: Array,
+            String: String,
+            Number: Number,
+            Boolean: Boolean,
+            RegExp: RegExp,
+            Map: Map,
+            Set: Set,
+            setTimeout: (...args) => setTimeout(...args),
+            clearTimeout: (...args) => clearTimeout(...args),
+            setInterval: (...args) => setInterval(...args),
+            clearInterval: (...args) => clearInterval(...args),
+            WebAssembly: {
+              Memory: WebAssembly.Memory,
+              Table: WebAssembly.Table,
+              Module: WebAssembly.Module,
+              Instance: WebAssembly.Instance,
+              compile: WebAssembly.compile.bind(WebAssembly),
+              validate: WebAssembly.validate.bind(WebAssembly),
+              instantiate: WebAssembly.instantiate.bind(WebAssembly),
+              instantiateStreaming: (src, imp) =>
+                Promise.resolve(src)
+                  .then((r) => r.arrayBuffer())
+                  .then((ab) => WebAssembly.instantiate(ab, imp))
+            },
+            Headers: typeof Headers !== "undefined" ? Headers : undefined,
+            Response: typeof Response !== "undefined" ? Response : undefined,
+            ReadableStream: typeof ReadableStream !== "undefined" ? ReadableStream : undefined,
+            fetch: () => {
+              const buf = wasmArrayBuffer;
+              const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+              return Promise.resolve({
+                ok: true,
+                status: 200,
+                statusText: "OK",
+                headers: typeof Headers !== "undefined" ? new Headers({ "Content-Type": "application/wasm" }) : {},
+                arrayBuffer: () =>
+                  Promise.resolve(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength)),
+                body: {
+                  getReader: () => {
+                    let readDone = false;
+                    return {
+                      read: () => {
+                        if (readDone) return Promise.resolve({ done: true, value: undefined });
+                        readDone = true;
+                        return Promise.resolve({ done: false, value: u8 });
+                      }
+                    };
+                  }
+                }
+              });
+            },
+            postMessage: (msg) => {
+              if (!active) return;
+              const raw = typeof msg === "string" ? msg : String(msg || "");
+              const lines = raw.indexOf("\n") !== -1 ? raw.split(/\r?\n/) : [raw];
+              if (!settled) {
+                for (let i = 0; i < lines.length; i++) {
+                  const trimmed = lines[i].trim();
+                  if (!trimmed) continue;
+                  if (!sawUciOk && (trimmed === "uciok" || trimmed.slice(-5) === "uciok")) {
+                    sawUciOk = true;
+                    setTimeout(() => {
+                      if (!active || settled) return;
+                      try {
+                        sendFn("setoption name Threads value 1");
+                        sendFn(`setoption name Hash value ${hashMb}`);
+                        sendFn("isready");
+                      } catch (_) {
+                        finish(false);
+                      }
+                    }, 0);
+                  } else if (sawUciOk && (trimmed === "readyok" || trimmed.slice(-7) === "readyok")) {
+                    finish(true);
+                    return;
+                  }
+                }
+                return;
+              }
+              if (sendFn !== selfEngine._inProcSend) return;
+              setTimeout(() => {
+                if (!active || sendFn !== selfEngine._inProcSend) return;
+                for (let i = 0; i < lines.length; i++) {
+                  if (lines[i]) selfEngine._handleWorkerUciLine(lines[i]);
+                }
+              }, 0);
+            },
+            close: () => {},
+            addEventListener: () => {}
+          };
+          fakeSelf.self = fakeSelf;
+
+          const factory = new Function(
+            "self",
+            "globalThis",
+            "global",
+            "window",
+            "document",
+            "process",
+            "module",
+            "require",
+            "WorkerGlobalScope",
+            "fetch",
+            "WebAssembly",
+            "Headers",
+            "Response",
+            "ReadableStream",
+            "postMessage",
+            "location",
+            "setTimeout",
+            "clearTimeout",
+            "setInterval",
+            "clearInterval",
+            "var onmessage = null;\n" +
+              wasmJsText +
+              "\nreturn function(msg){ if (typeof onmessage === 'function') onmessage({ data: msg }); };"
+          );
+          sendFn = factory.call(
+            fakeSelf,
+            fakeSelf,
+            fakeSelf,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            fakeSelf.WorkerGlobalScope,
+            fakeSelf.fetch,
+            fakeSelf.WebAssembly,
+            fakeSelf.Headers,
+            fakeSelf.Response,
+            fakeSelf.ReadableStream,
+            fakeSelf.postMessage,
+            fakeSelf.location,
+            fakeSelf.setTimeout,
+            fakeSelf.clearTimeout,
+            fakeSelf.setInterval,
+            fakeSelf.clearInterval
+          );
+          if (typeof sendFn !== "function") {
+            finish(false);
+            return;
+          }
+          sendFn("uci");
         } catch (_) {
           finish(false);
         }
@@ -4776,18 +5087,29 @@
     }
 
     _postUci(cmd) {
-      if (!this._worker || !this._workerReady) return false;
-      try {
-        this._worker.postMessage(cmd);
-        return true;
-      } catch (_) {
-        return false;
+      if (!this._workerReady) return false;
+      if (this._worker) {
+        try {
+          this._worker.postMessage(cmd);
+          return true;
+        } catch (_) {
+          return false;
+        }
       }
+      if (typeof this._inProcSend === "function") {
+        try {
+          this._inProcSend(cmd);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+      return false;
     }
 
     _awaitReadyBarrier(timeoutMs) {
       return new Promise((resolve) => {
-        if (!this._worker || !this._workerReady) {
+        if ((!this._worker && typeof this._inProcSend !== "function") || !this._workerReady) {
           resolve(false);
           return;
         }
@@ -4971,14 +5293,16 @@
         }
       }
 
-      // Tier 3 instant fallback when worker is still booting or unavailable
+      // Tier 3 instant fallback when worker is still booting or unavailable (never poison cache!)
       if (!this._workerReady) {
-        const fbResult = this.fallbackEngine.analyze(pos, Math.min(30, movetimeMs), multiPv);
-        if (this._workerPermanentlyFailed && fbResult && fbResult.bestMove) {
-          this._putCache(cacheKey, fbResult);
-        }
+        const fbResult = this.fallbackEngine.analyze(pos, Math.min(85, movetimeMs), multiPv);
         return this._decorateWithOpeningBook(pos, fbResult, openingKey, multiPv);
       }
+
+      const effectiveMovetimeMs =
+        this._tier === "wasm-inproc"
+          ? Math.min(movetimeMs, speedMode === "fast" ? 180 : speedMode === "slow" ? 520 : 280)
+          : movetimeMs;
 
       const baseResult = await this._enqueueUciSearch(
         pos,
@@ -4987,7 +5311,7 @@
         elo,
         speedMode,
         multiPv,
-        movetimeMs,
+        effectiveMovetimeMs,
         cacheKey
       );
       return this._decorateWithOpeningBook(pos, baseResult, openingKey, multiPv);
@@ -5124,6 +5448,9 @@
       if (useLimitStrength !== this._configuredLimitStrength) {
         this._postUci(`setoption name UCI_LimitStrength value ${useLimitStrength ? "true" : "false"}`);
         this._configuredLimitStrength = useLimitStrength;
+        if (!useLimitStrength) {
+          this._configuredUciElo = -1;
+        }
       }
       if (useLimitStrength && targetUciElo !== this._configuredUciElo) {
         this._postUci(`setoption name UCI_Elo value ${targetUciElo}`);
@@ -5134,14 +5461,24 @@
         this._configuredSkill = targetSkill;
       }
 
-      // At 3100..3200 ("Tối đa") or in Fast (Bullet) mode at >=2500, focus search on 2 PVs instead of 3
-      // (+50% nodes per move while preserving PV1-PV2 gap for Brilliant !!)
-      const focusTwoPv = job.elo >= 3100 || (job.speedMode === "fast" && job.elo >= 2500);
-      const desiredMultiPv = focusTwoPv && job.multiPv > 2 ? 2 : job.multiPv;
+      // Single-thread WASM optimization (mirrors Android StockfishUciEngine.kt):
+      // - On Mobile / iOS / In-Process WASM in Fast mode (<= 260ms): searchPv = 1 (100% CPU on best move)
+      // - At 3100..3200 ("Tối đa"), Fast >=2500, or Mobile WASM: cap at 2 PVs for +50% search depth
+      const isSingleThreadConstrained = isIosOrMobileDevice() || this._tier === "wasm-inproc";
+      let desiredMultiPv = job.multiPv;
+      if (isSingleThreadConstrained && job.movetimeMs <= 260 && job.elo >= 2500) {
+        desiredMultiPv = 1;
+      } else if (
+        job.elo >= 3100 ||
+        (job.speedMode === "fast" && job.elo >= 2500) ||
+        (isSingleThreadConstrained && job.elo >= 2500)
+      ) {
+        desiredMultiPv = Math.min(2, job.multiPv);
+      }
       const searchPv =
-        job.legalCount >= 2
-          ? Math.max(2, Math.min(desiredMultiPv, job.legalCount))
-          : 1;
+        desiredMultiPv <= 1 || job.legalCount < 2
+          ? 1
+          : Math.max(2, Math.min(desiredMultiPv, job.legalCount));
       if (searchPv !== this._configuredMultiPv) {
         this._postUci(`setoption name MultiPV value ${searchPv}`);
         this._configuredMultiPv = searchPv;
@@ -5213,6 +5550,7 @@
     _terminateWorkerOnly() {
       this._workerReady = false;
       this._pendingBestMoves = 0;
+      this._inProcSend = null;
       if (this._worker) {
         try {
           this._worker.terminate();
@@ -11993,7 +12331,11 @@
           this.forceSync();
         }
       };
+      if (typeof this.engine.onReady === "function") {
+        this.engine.onReady(this._onEngineReadyUpgrade);
+      }
       this._mobileEngineWarmupTimer = null;
+      this._mobileWarmupFirstScheduledAt = 0;
       this._lastUserTapAt = 0;
       const isMobileRuntime =
         NS.EngineService && typeof NS.EngineService.isIosOrMobile === "function"
@@ -12023,8 +12365,8 @@
 
     _getMobileWarmupDelayMs() {
       // On Chess.com /play/computer, Chess.com compiles its own 128MB Bot WASM when tapping Play;
-      // stagger our WASM boot longer so WebKit Jetsam never sees two simultaneous WASM JIT peaks.
-      return this._isBotComputerRoute() ? 4200 : 1600;
+      // stagger our WASM boot slightly so WebKit Jetsam never sees two simultaneous WASM JIT peaks.
+      return this._isBotComputerRoute() ? 2400 : 1100;
     }
 
     _canBootMobileEngineNow() {
@@ -12040,13 +12382,17 @@
     _scheduleMobileEngineWarmup(delayMs) {
       if (this.engine.getActiveTier() !== "fallback" || this._mobileEngineWarmupTimer) return;
       if (!this._canBootMobileEngineNow()) return;
+      if (!this._mobileWarmupFirstScheduledAt) {
+        this._mobileWarmupFirstScheduledAt = Date.now();
+      }
       const waitMs = Math.max(400, Number(delayMs) || this._getMobileWarmupDelayMs());
       this._mobileEngineWarmupTimer = window.setTimeout(() => {
         this._mobileEngineWarmupTimer = null;
         if (!this._canBootMobileEngineNow()) return;
         const sinceTap = Date.now() - (this._lastUserTapAt || 0);
-        if (this._lastUserTapAt > 0 && sinceTap < 2500) {
-          this._scheduleMobileEngineWarmup(2500 - sinceTap + 150);
+        const totalWaited = Date.now() - (this._mobileWarmupFirstScheduledAt || Date.now());
+        if (this._lastUserTapAt > 0 && sinceTap < 1600 && totalWaited < 6500) {
+          this._scheduleMobileEngineWarmup(1600 - sinceTap + 150);
           return;
         }
         if (this._activeBoardEl && this._activeBoardEl.isConnected) {
