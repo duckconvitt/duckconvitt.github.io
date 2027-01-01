@@ -181,6 +181,8 @@
 
     /* Collapsible Group Header: DUCKCHESS */
     .group-toggle {
+      position: relative;
+      z-index: 10;
       width: 100%;
       min-height: 54px;
       padding: 8px 18px;
@@ -301,21 +303,25 @@
 
     .tile-vine {
       position: absolute;
-      top: -39px;
+      top: -48px;
       left: 50%;
       transform: translateX(-50%);
       width: 34px;
-      height: 44px;
+      height: 54px;
       pointer-events: none;
-      z-index: 3;
+      z-index: 0;
       filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+    }
+
+    .logo-tile {
+      z-index: 2;
     }
 
     /* Hanging Bottom Banner Group (swings together with its 2 side vines) */
     .hanging-banner-group {
       position: relative;
       margin-top: 6px;
-      transform-origin: 50% -142px;
+      transform-origin: 50% -165px;
       animation: bannerSwing 5.4s cubic-bezier(0.37, 0, 0.63, 1) -1.4s infinite;
       will-change: transform;
     }
@@ -326,11 +332,11 @@
 
     .side-vine {
       position: absolute;
-      bottom: calc(100% - 6px);
+      bottom: calc(100% - 8px);
       width: 38px;
-      height: 152px;
+      height: 196px;
       pointer-events: none;
-      z-index: 1;
+      z-index: 0;
       filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.34));
     }
     .side-vine-left { left: 22px; }
@@ -675,12 +681,12 @@
       }
 
       .tile-vine {
-        top: -35px;
-        height: 40px;
+        top: -44px;
+        height: 50px;
       }
 
       .side-vine {
-        height: 142px;
+        height: 184px;
       }
       .side-vine-left { left: 10px; }
       .side-vine-right { right: 10px; }
@@ -804,12 +810,11 @@
         <div class="cards-inner">
           <!-- 1. Windows Minimalist Brand Logo -->
           <div class="logo-tile-wrap">
-            <svg class="tile-vine" viewBox="0 0 34 44" aria-hidden="true">
-              <path d="M17 0 C12 10, 22 22, 16 33 C14 37, 17 40, 17 42" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-              <path d="M17 0 C12 10, 22 22, 16 33 C14 37, 17 40, 17 42" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-              <path d="M15 13 C7 9, 4 16, 10 20 C14 20, 16 17, 15 13Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-              <path d="M18 24 C25 20, 28 26, 23 29 C19 29, 17 26, 18 24Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
-              <circle cx="17" cy="40.5" r="3" fill="#46962c" stroke="#ffffff" stroke-width="1.2"/>
+            <svg class="tile-vine" viewBox="0 0 34 54" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M17 0 C12 14, 22 30, 16 44 C15 48, 17 51, 17 54" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+              <path d="M17 0 C12 14, 22 30, 16 44 C15 48, 17 51, 17 54" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+              <path d="M15 20 C7 16, 4 23, 10 27 C14 27, 16 24, 15 20Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
+              <path d="M18 33 C25 29, 28 35, 23 38 C19 38, 17 35, 18 33Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
             </svg>
             <a class="logo-tile tile-win beacons-surface" href="https://github.com/duckconvitt/duckchess/releases/latest" target="_blank" rel="noopener" aria-label="Dành cho Windows 10/11">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -828,12 +833,11 @@
 
           <!-- 2. Android Full-Body Minimalist Brand Logo -->
           <div class="logo-tile-wrap">
-            <svg class="tile-vine" viewBox="0 0 34 44" aria-hidden="true">
-              <path d="M17 0 C22 10, 12 22, 18 33 C20 37, 17 40, 17 42" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-              <path d="M17 0 C22 10, 12 22, 18 33 C20 37, 17 40, 17 42" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-              <path d="M19 14 C27 10, 30 17, 24 21 C20 21, 18 18, 19 14Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-              <path d="M16 25 C9 21, 6 27, 11 30 C15 30, 17 27, 16 25Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
-              <circle cx="17" cy="40.5" r="3" fill="#46962c" stroke="#ffffff" stroke-width="1.2"/>
+            <svg class="tile-vine" viewBox="0 0 34 54" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M17 0 C22 14, 12 30, 18 44 C19 48, 17 51, 17 54" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+              <path d="M17 0 C22 14, 12 30, 18 44 C19 48, 17 51, 17 54" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+              <path d="M19 21 C27 17, 30 24, 24 28 C20 28, 18 25, 19 21Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
+              <path d="M16 34 C9 30, 6 36, 11 39 C15 39, 17 36, 16 34Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
             </svg>
             <a class="logo-tile tile-android beacons-surface" href="https://github.com/duckconvitt/duckchess-android/releases/latest" target="_blank" rel="noopener" aria-label="Dành cho điện thoại Android (APK)">
               <svg viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">
@@ -850,11 +854,10 @@
 
           <!-- 3. Universal Browser Extension Minimalist Logo -->
           <div class="logo-tile-wrap">
-            <svg class="tile-vine" viewBox="0 0 34 44" aria-hidden="true">
-              <path d="M17 0 C11 11, 23 23, 16 34 C14 37, 17 40, 17 42" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-              <path d="M17 0 C11 11, 23 23, 16 34 C14 37, 17 40, 17 42" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-              <path d="M15 15 C7 11, 4 18, 10 21 C14 21, 16 18, 15 15Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-              <circle cx="17" cy="40.5" r="3" fill="#46962c" stroke="#ffffff" stroke-width="1.2"/>
+            <svg class="tile-vine" viewBox="0 0 34 54" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M17 0 C11 15, 23 31, 16 44 C15 48, 17 51, 17 54" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+              <path d="M17 0 C11 15, 23 31, 16 44 C15 48, 17 51, 17 54" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+              <path d="M15 22 C7 18, 4 25, 10 28 C14 28, 16 25, 15 22Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
             </svg>
             <a class="logo-tile tile-ext beacons-surface" href="extension/" aria-label="Dành cho Trình duyệt — All Device (iPhone / Android / PC)">
               <svg viewBox="0 0 36 36" aria-hidden="true">
@@ -892,12 +895,11 @@
 
           <!-- 4. Web AI Analysis Minimalist Logo -->
           <div class="logo-tile-wrap">
-            <svg class="tile-vine" viewBox="0 0 34 44" aria-hidden="true">
-              <path d="M17 0 C22 10, 12 22, 18 33 C20 37, 17 40, 17 42" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-              <path d="M17 0 C22 10, 12 22, 18 33 C20 37, 17 40, 17 42" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-              <path d="M19 13 C27 9, 30 16, 24 20 C20 20, 18 17, 19 13Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-              <path d="M16 25 C9 21, 6 27, 11 30 C15 30, 17 27, 16 25Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
-              <circle cx="17" cy="40.5" r="3" fill="#46962c" stroke="#ffffff" stroke-width="1.2"/>
+            <svg class="tile-vine" viewBox="0 0 34 54" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M17 0 C22 14, 12 30, 18 44 C19 48, 17 51, 17 54" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+              <path d="M17 0 C22 14, 12 30, 18 44 C19 48, 17 51, 17 54" stroke="#75cc45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+              <path d="M19 20 C27 16, 30 23, 24 27 C20 27, 18 24, 19 20Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
+              <path d="M16 34 C9 30, 6 36, 11 39 C15 39, 17 36, 16 34Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
             </svg>
             <a class="logo-tile tile-web beacons-surface" href="https://duckchess.chesstutor.workers.dev" target="_blank" rel="noopener" aria-label="Dành cho Web AI phân tích trực tuyến">
               <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -927,21 +929,19 @@
         </div>
 
         <div class="hanging-banner-group">
-          <svg class="side-vine side-vine-left" viewBox="0 0 38 152" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M19 0 C12 36, 26 74, 15 112 C12 126, 17 140, 19 150" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-            <path d="M19 0 C12 36, 26 74, 15 112 C12 126, 17 140, 19 150" stroke="#75cc45" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-            <path d="M16 38 C7 32, 4 23, 12 20 C18 23, 19 32, 16 38Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-            <path d="M20 76 C29 70, 32 79, 26 84 C20 84, 18 79, 20 76Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
-            <path d="M15 114 C6 109, 4 118, 10 122 C15 122, 17 117, 15 114Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-            <circle cx="19" cy="147.5" r="3" fill="#46962c" stroke="#ffffff" stroke-width="1.2"/>
+          <svg class="side-vine side-vine-left" viewBox="0 0 38 196" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M19 0 C12 46, 26 96, 15 146 C12 166, 17 182, 19 196" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+            <path d="M19 0 C12 46, 26 96, 15 146 C12 166, 17 182, 19 196" stroke="#75cc45" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+            <path d="M16 56 C7 50, 4 41, 12 38 C18 41, 19 50, 16 56Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
+            <path d="M20 102 C29 96, 32 105, 26 110 C20 110, 18 105, 20 102Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
+            <path d="M15 148 C6 143, 4 152, 10 156 C15 156, 17 151, 15 148Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
           </svg>
-          <svg class="side-vine side-vine-right" viewBox="0 0 38 152" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M19 0 C26 36, 12 74, 23 112 C26 126, 21 140, 19 150" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-            <path d="M19 0 C26 36, 12 74, 23 112 C26 126, 21 140, 19 150" stroke="#75cc45" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-            <path d="M22 42 C31 36, 34 27, 26 24 C20 27, 19 36, 22 42Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-            <path d="M18 82 C9 76, 6 85, 12 90 C18 90, 20 85, 18 82Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
-            <path d="M23 118 C32 113, 34 122, 28 126 C23 126, 21 121, 23 118Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
-            <circle cx="19" cy="147.5" r="3" fill="#46962c" stroke="#ffffff" stroke-width="1.2"/>
+          <svg class="side-vine side-vine-right" viewBox="0 0 38 196" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M19 0 C26 46, 12 96, 23 146 C26 166, 21 182, 19 196" stroke="#22572c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+            <path d="M19 0 C26 46, 12 96, 23 146 C26 166, 21 182, 19 196" stroke="#75cc45" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+            <path d="M22 60 C31 54, 34 45, 26 42 C20 45, 19 54, 22 60Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
+            <path d="M18 108 C9 102, 6 111, 12 116 C18 116, 20 111, 18 108Z" fill="#5eb838" stroke="#22572c" stroke-width="1.1"/>
+            <path d="M23 152 C32 147, 34 156, 28 160 C23 160, 21 155, 23 152Z" fill="#78d448" stroke="#22572c" stroke-width="1.1"/>
           </svg>
           <div class="guide-cta-row beacons-surface">
             <span class="guide-cta-label">Video hướng dẫn cài đặt:</span>
