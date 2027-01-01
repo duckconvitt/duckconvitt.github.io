@@ -10,7 +10,6 @@
 // @match        https://chess.com/*
 // @match        https://lichess.org/*
 // @match        https://*.lichess.org/*
-// @require      https://duckconvitt.github.io/extension/duckchess-sf19-v277.js
 // @run-at       document-end
 // @inject-into  content
 // @grant        GM_getValue
@@ -4266,7 +4265,7 @@
         done = true;
         resolve(txt || "");
       };
-      const timer = setTimeout(() => finish(""), 9000);
+      const timer = setTimeout(() => finish(""), 20000);
       try {
         const maybePromise = gmXhr({
           method: "GET",
