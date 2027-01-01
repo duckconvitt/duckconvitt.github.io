@@ -16,8 +16,8 @@
   // Paste YouTube / TikTok embed URL or .mp4 path for each platform when ready:
   const VIDEO_SOURCES = {
     ios: "",
-    pc: "",
-    android: ""
+    pc: "videos/duckchess_pc_install_guide_16x9.mp4",
+    android: "videos/duckchess_android_install_guide_9x16.mp4"
   };
 
   const LANG_STORAGE_KEY = "dc_portal_lang_v2";
@@ -153,20 +153,41 @@
 
   const filterBtns = document.querySelectorAll("[data-filter]");
   const cards = document.querySelectorAll(".guide-card");
+
+  function activatePlatform(target) {
+    const plat = target === "ios" || target === "android" ? target : "pc";
+    filterBtns.forEach(function (b) {
+      const active = b.getAttribute("data-filter") === plat;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    cards.forEach(function (card) {
+      const match = card.getAttribute("data-platform") === plat;
+      card.classList.toggle("is-hidden", !match);
+      if (!match) {
+        const vid = card.querySelector("video");
+        if (vid && !vid.paused) vid.pause();
+      }
+    });
+  }
+
   filterBtns.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      const target = btn.getAttribute("data-filter") || "all";
-      filterBtns.forEach(function (b) {
-        const active = b === btn;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-selected", String(active));
-      });
-      cards.forEach(function (card) {
-        const match = target === "all" || card.getAttribute("data-platform") === target;
-        card.classList.toggle("is-hidden", !match);
-      });
+      activatePlatform(btn.getAttribute("data-filter") || "pc");
     });
   });
 
   hydrateVideoSlots();
+
+  const ua = navigator.userAgent || "";
+  const hash = (window.location.hash || "").replace("#", "").toLowerCase();
+  const initialPlat =
+    hash === "ios" || hash === "pc" || hash === "android"
+      ? hash
+      : /Android/i.test(ua)
+      ? "android"
+      : /iPhone|iPad|iPod/i.test(ua)
+      ? "ios"
+      : "pc";
+  activatePlatform(initialPlat);
 })();

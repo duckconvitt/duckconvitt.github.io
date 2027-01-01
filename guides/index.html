@@ -127,10 +127,10 @@
       line-height: 1.5;
     }
 
-    /* Quick Platform Filter Bar — matches extension portal pill bar */
+    /* 3-Platform Filter Bar — matches extension portal 3-tab layout */
     .filter-bar {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 7px;
       background: rgba(14, 24, 18, 0.92);
       padding: 6px;
@@ -259,6 +259,11 @@
       align-items: center;
       justify-content: center;
     }
+    .video-frame.is-portrait {
+      aspect-ratio: 9 / 16;
+      max-width: 340px;
+      margin: 0 auto;
+    }
     .video-frame iframe,
     .video-frame video {
       position: absolute;
@@ -341,7 +346,8 @@
     .cta-btn:active { transform: scale(0.98); }
 
     @media (max-width: 520px) {
-      .filter-bar { grid-template-columns: repeat(2, 1fr); }
+      .filter-bar { grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .filter-btn { font-size: 11.8px; padding: 9px 4px; }
       .guide-card { padding: 14px; }
       .card-title { font-size: 15px; }
     }
@@ -389,13 +395,12 @@
       <p class="brand-sub" data-i18n="page_sub">Chọn nền tảng bạn đang sử dụng để xem video hướng dẫn chi tiết từng bước.</p>
     </header>
 
-    <div class="filter-bar" role="tablist" aria-label="Lọc nền tảng">
-      <button type="button" class="filter-btn active" data-filter="all" role="tab" aria-selected="true" data-i18n="filter_all">Tất cả (3)</button>
+    <div class="filter-bar" role="tablist" aria-label="Chọn nền tảng">
       <button type="button" class="filter-btn" data-filter="ios" role="tab" aria-selected="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.67-.81 1.12-1.94.99-3.07-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1 2.96 1.07.08 2.16-.54 2.83-1.34z"/></svg>
         <span>iPhone / iOS</span>
       </button>
-      <button type="button" class="filter-btn" data-filter="pc" role="tab" aria-selected="false">
+      <button type="button" class="filter-btn active" data-filter="pc" role="tab" aria-selected="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.45L10.85 4.38V11.4H3V5.45ZM12.15 4.2L21 3V11.4H12.15V4.2ZM3 12.6H10.85V19.62L3 18.55V12.6ZM12.15 12.6H21V21L12.15 19.8V12.6Z"/></svg>
         <span>Windows / PC</span>
       </button>
@@ -483,7 +488,7 @@
           <span class="step-badge" data-i18n="android_badge">Android</span>
         </div>
 
-        <div class="video-frame" data-video-slot="android">
+        <div class="video-frame is-portrait" data-video-slot="android">
           <div class="video-placeholder">
             <span class="play-ring" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
