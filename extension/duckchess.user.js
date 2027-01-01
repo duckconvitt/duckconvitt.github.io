@@ -9468,7 +9468,8 @@
     for (let ai = 0; ai < alignCoords.length; ai++) {
       for (let aj = 0; aj < alignCoords.length; aj++) {
         const ar = alignCoords[ai], ac = alignCoords[aj];
-        if (isFunc[ar][ac]) continue;
+        const lastIdx = alignCoords.length - 1;
+        if ((ai === 0 && aj === 0) || (ai === 0 && aj === lastIdx) || (ai === lastIdx && aj === 0)) continue;
         for (let dr = -2; dr <= 2; dr++) {
           for (let dc = -2; dc <= 2; dc++) {
             setMod(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1, true);
@@ -9553,13 +9554,13 @@
       let rem = fmtData;
       for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
       const fmtBits = ((fmtData << 10) | rem) ^ 0x5412;
-      for (let i = 0; i <= 5; i++) grid[8][i] = (fmtBits >>> i) & 1;
-      grid[8][7] = (fmtBits >>> 6) & 1;
+      for (let i = 0; i <= 5; i++) grid[8][i] = (fmtBits >>> (14 - i)) & 1;
+      grid[8][7] = (fmtBits >>> 8) & 1;
       grid[8][8] = (fmtBits >>> 7) & 1;
-      grid[7][8] = (fmtBits >>> 8) & 1;
-      for (let i = 9; i < 15; i++) grid[14 - i][8] = (fmtBits >>> i) & 1;
-      for (let i = 0; i < 7; i++) grid[size - 1 - i][8] = (fmtBits >>> i) & 1;
-      for (let i = 7; i < 15; i++) grid[8][size - 15 + i] = (fmtBits >>> i) & 1;
+      grid[7][8] = (fmtBits >>> 6) & 1;
+      for (let i = 9; i < 15; i++) grid[14 - i][8] = (fmtBits >>> (14 - i)) & 1;
+      for (let i = 0; i < 7; i++) grid[size - 1 - i][8] = (fmtBits >>> (14 - i)) & 1;
+      for (let i = 7; i < 15; i++) grid[8][size - 15 + i] = (fmtBits >>> (14 - i)) & 1;
 
       let pen = 0;
       let darkCount = 0;
@@ -9599,7 +9600,7 @@
     const grid = encodeQrMatrix(payloadText);
     if (!grid) return null;
     const size = grid.length;
-    const quiet = 2;
+    const quiet = 4;
     const full = size + quiet * 2;
     const svg = doc.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 " + full + " " + full);
