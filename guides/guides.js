@@ -15,7 +15,7 @@
 
   // Paste YouTube / TikTok embed URL or .mp4 path for each platform when ready:
   const VIDEO_SOURCES = {
-    ios: "",
+    ios: "videos/duckchess_ios_install_guide_9x16.mp4",
     pc: "videos/duckchess_pc_install_guide_16x9.mp4",
     android: "videos/duckchess_android_install_guide_9x16.mp4"
   };
