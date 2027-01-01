@@ -183,7 +183,7 @@
       border: 1.5px solid rgba(163, 214, 92, 0.36);
       border-radius: 16px;
       padding: 18px;
-      display: flex;
+      display: none;
       flex-direction: column;
       gap: 14px;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
@@ -192,8 +192,8 @@
     .guide-card:hover {
       border-color: rgba(217, 255, 72, 0.58);
     }
-    .guide-card.is-hidden {
-      display: none;
+    .guide-card.is-active {
+      display: flex;
     }
 
     .card-head {
@@ -506,6 +506,6 @@
     </section>
   </main>
 
-  <script src="guides.js" defer></script>
+  <script src="guides.js?v=2" defer></script>
 </body>
 </html>

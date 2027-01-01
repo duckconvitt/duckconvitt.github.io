@@ -154,6 +154,21 @@
   const filterBtns = document.querySelectorAll("[data-filter]");
   const cards = document.querySelectorAll(".guide-card");
 
+  function detectPlatform() {
+    const hash = (window.location.hash || "").replace("#", "").toLowerCase();
+    if (hash === "ios" || hash === "pc" || hash === "android") return hash;
+    const ua = navigator.userAgent || "";
+    const chPlat =
+      navigator.userAgentData && typeof navigator.userAgentData.platform === "string"
+        ? navigator.userAgentData.platform
+        : "";
+    if (/Android/i.test(ua) || /^Android$/i.test(chPlat)) return "android";
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1)) {
+      return "ios";
+    }
+    return "pc";
+  }
+
   function activatePlatform(target) {
     const plat = target === "ios" || target === "android" ? target : "pc";
     filterBtns.forEach(function (b) {
@@ -163,7 +178,8 @@
     });
     cards.forEach(function (card) {
       const match = card.getAttribute("data-platform") === plat;
-      card.classList.toggle("is-hidden", !match);
+      card.classList.toggle("is-active", match);
+      card.hidden = !match;
       if (!match) {
         const vid = card.querySelector("video");
         if (vid && !vid.paused) vid.pause();
@@ -178,16 +194,5 @@
   });
 
   hydrateVideoSlots();
-
-  const ua = navigator.userAgent || "";
-  const hash = (window.location.hash || "").replace("#", "").toLowerCase();
-  const initialPlat =
-    hash === "ios" || hash === "pc" || hash === "android"
-      ? hash
-      : /Android/i.test(ua)
-      ? "android"
-      : /iPhone|iPad|iPod/i.test(ua)
-      ? "ios"
-      : "pc";
-  activatePlatform(initialPlat);
+  activatePlatform(detectPlatform());
 })();
