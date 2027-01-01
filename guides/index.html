@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Video hướng dẫn cài đặt — duckchess</title>
+  <meta name="description" content="Video hướng dẫn cài đặt duckchess trên 3 nền tảng: iPhone (iOS), Windows (PC) và Android." />
+  <link rel="icon" type="image/jpeg" href="../avatar.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    html:not(.frame-safe) body { display: none !important; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0c130f; }
+    ::-webkit-scrollbar-thumb { background: rgba(163, 214, 92, 0.28); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(217, 255, 72, 0.48); }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      min-height: 100vh;
+      background: #0f1712 radial-gradient(circle at 50% 0%, #193828 0%, #0d1410 68%);
+      color: #eef4ec;
+      font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 24px 16px 56px;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #a8baa1;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      width: fit-content;
+      transition: color 0.15s ease;
+    }
+    .back-link:hover { color: #d9ff48; }
+
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(14, 24, 18, 0.94);
+      border: 1px solid rgba(163, 214, 92, 0.34);
+      border-radius: 11px;
+      padding: 3px;
+    }
+    .lang-opt {
+      border: 1.5px solid transparent;
+      background: transparent;
+      padding: 4px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.52;
+      filter: saturate(0.82);
+      transition: opacity 0.18s ease, transform 0.16s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+    .lang-opt:hover:not(.active) {
+      opacity: 0.9;
+      filter: saturate(1);
+      transform: translateY(-0.5px);
+    }
+    .lang-opt.active {
+      opacity: 1;
+      filter: saturate(1.06);
+      background: rgba(217, 255, 72, 0.16);
+      border-color: #d9ff48;
+      box-shadow: 0 0 10px rgba(217, 255, 72, 0.26);
+    }
+    .flag-svg {
+      width: 26px;
+      height: 17.5px;
+      display: block;
+      border-radius: 3.5px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 2px 0 4px;
+      text-align: center;
+    }
+    .brand-head img {
+      width: 68px;
+      height: 68px;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
+    }
+    .brand-head h1 {
+      font-size: 21px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.2px;
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: #a8baa1;
+      max-width: 480px;
+      line-height: 1.5;
+    }
+
+    /* Quick Platform Filter Bar — matches extension portal pill bar */
+    .filter-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      background: rgba(14, 24, 18, 0.92);
+      padding: 6px;
+      border-radius: 14px;
+      border: 1px solid rgba(163, 214, 92, 0.32);
+    }
+    .filter-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: #b7c4b1;
+      font-family: inherit;
+      font-size: 12.8px;
+      font-weight: 600;
+      padding: 9px 6px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+    }
+    .filter-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: currentColor;
+      flex-shrink: 0;
+    }
+    .filter-btn:hover:not(.active) {
+      color: #eef5eb;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .filter-btn.active {
+      background: #d9ff48;
+      color: #10180d;
+      font-weight: 700;
+      box-shadow: 0 3px 12px rgba(217, 255, 72, 0.28);
+    }
+    .filter-btn:active { transform: scale(0.97); }
+
+    /* 3 Video Cards */
+    .guides-list {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .guide-card {
+      background: rgba(17, 28, 21, 0.94);
+      border: 1.5px solid rgba(163, 214, 92, 0.36);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .guide-card:hover {
+      border-color: rgba(217, 255, 72, 0.58);
+    }
+    .guide-card.is-hidden {
+      display: none;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .plat-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(217, 255, 72, 0.14);
+      border: 1px solid rgba(217, 255, 72, 0.36);
+      color: #d9ff48;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .plat-icon svg {
+      width: 19px;
+      height: 19px;
+      fill: currentColor;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.25;
+    }
+    .card-desc {
+      font-size: 12.5px;
+      color: #a8baa1;
+      margin-top: 2px;
+    }
+    .step-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #10180d;
+      background: #d9ff48;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Video Player Frame (16:9 responsive, supports iframe / mp4 / placeholder) */
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      overflow: hidden;
+      background: linear-gradient(145deg, #0b120e 0%, #13241b 100%);
+      border: 1px solid rgba(163, 214, 92, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .video-frame iframe,
+    .video-frame video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      object-fit: contain;
+      background: #050806;
+    }
+
+    .video-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+    }
+    .play-ring {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: rgba(217, 255, 72, 0.14);
+      border: 1.5px solid rgba(217, 255, 72, 0.55);
+      color: #d9ff48;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 22px rgba(217, 255, 72, 0.16);
+    }
+    .play-ring svg {
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+      margin-left: 2px;
+    }
+    .placeholder-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #eef5eb;
+    }
+    .placeholder-sub {
+      font-size: 12px;
+      color: #93a78c;
+      max-width: 340px;
+    }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-note {
+      font-size: 12px;
+      color: #9bb095;
+    }
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-decoration: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      background: rgba(217, 255, 72, 0.14);
+      border: 1px solid rgba(217, 255, 72, 0.52);
+      color: #e7ff8a;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .cta-btn:hover {
+      background: rgba(217, 255, 72, 0.24);
+      transform: translateY(-1px);
+    }
+    .cta-btn:active { transform: scale(0.98); }
+
+    @media (max-width: 520px) {
+      .filter-bar { grid-template-columns: repeat(2, 1fr); }
+      .guide-card { padding: 14px; }
+      .card-title { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="top-bar">
+      <a class="back-link" href="../" data-i18n="back_home">← Trang chủ</a>
+      <div class="lang-switch" id="lang-toggle-btn" role="group" aria-label="Language">
+        <button type="button" class="lang-opt active" data-set-lang="vi" aria-label="Tiếng Việt" title="Tiếng Việt">
+          <svg class="flag-svg" viewBox="0 0 30 20" aria-hidden="true">
+            <rect width="30" height="20" rx="2" fill="#DA251D"/>
+            <polygon points="15,4.2 16.45,8.66 21.14,8.66 17.35,11.42 18.8,15.88 15,13.12 11.2,15.88 12.65,11.42 8.86,8.66 13.55,8.66" fill="#FFFF00"/>
+          </svg>
+        </button>
+        <button type="button" class="lang-opt" data-set-lang="en" aria-label="English (US)" title="English (US)">
+          <svg class="flag-svg" viewBox="0 0 30 20" aria-hidden="true">
+            <rect width="30" height="20" rx="2" fill="#FFFFFF"/>
+            <g fill="#B22234">
+              <rect y="0" width="30" height="1.54"/>
+              <rect y="3.08" width="30" height="1.54"/>
+              <rect y="6.15" width="30" height="1.54"/>
+              <rect y="9.23" width="30" height="1.54"/>
+              <rect y="12.31" width="30" height="1.54"/>
+              <rect y="15.38" width="30" height="1.54"/>
+              <rect y="18.46" width="30" height="1.54"/>
+            </g>
+            <rect width="12.8" height="10.77" fill="#3C3B6E"/>
+            <g fill="#FFFFFF">
+              <circle cx="2.2" cy="1.8" r="0.55"/><circle cx="4.8" cy="1.8" r="0.55"/><circle cx="7.4" cy="1.8" r="0.55"/><circle cx="10" cy="1.8" r="0.55"/>
+              <circle cx="3.5" cy="3.6" r="0.55"/><circle cx="6.1" cy="3.6" r="0.55"/><circle cx="8.7" cy="3.6" r="0.55"/>
+              <circle cx="2.2" cy="5.4" r="0.55"/><circle cx="4.8" cy="5.4" r="0.55"/><circle cx="7.4" cy="5.4" r="0.55"/><circle cx="10" cy="5.4" r="0.55"/>
+              <circle cx="3.5" cy="7.2" r="0.55"/><circle cx="6.1" cy="7.2" r="0.55"/><circle cx="8.7" cy="7.2" r="0.55"/>
+              <circle cx="2.2" cy="9.0" r="0.55"/><circle cx="4.8" cy="9.0" r="0.55"/><circle cx="7.4" cy="9.0" r="0.55"/><circle cx="10" cy="9.0" r="0.55"/>
+            </g>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <header class="brand-head">
+      <img src="../duckchess-logo.png" alt="duckchess" />
+      <h1 data-i18n="page_title">Video hướng dẫn cài đặt duckchess</h1>
+      <p class="brand-sub" data-i18n="page_sub">Chọn nền tảng bạn đang sử dụng để xem video hướng dẫn chi tiết từng bước.</p>
+    </header>
+
+    <div class="filter-bar" role="tablist" aria-label="Lọc nền tảng">
+      <button type="button" class="filter-btn active" data-filter="all" role="tab" aria-selected="true" data-i18n="filter_all">Tất cả (3)</button>
+      <button type="button" class="filter-btn" data-filter="ios" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.67-.81 1.12-1.94.99-3.07-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1 2.96 1.07.08 2.16-.54 2.83-1.34z"/></svg>
+        <span>iPhone / iOS</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="pc" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.45L10.85 4.38V11.4H3V5.45ZM12.15 4.2L21 3V11.4H12.15V4.2ZM3 12.6H10.85V19.62L3 18.55V12.6ZM12.15 12.6H21V21L12.15 19.8V12.6Z"/></svg>
+        <span>Windows / PC</span>
+      </button>
+      <button type="button" class="filter-btn" data-filter="android" role="tab" aria-selected="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+        <span>Android</span>
+      </button>
+    </div>
+
+    <section class="guides-list" aria-label="Danh sách video hướng dẫn">
+      <!-- 1. iOS / iPhone -->
+      <article class="guide-card" data-platform="ios">
+        <div class="card-head">
+          <div class="card-title-wrap">
+            <span class="plat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.67-.81 1.12-1.94.99-3.07-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1 2.96 1.07.08 2.16-.54 2.83-1.34z"/></svg>
+            </span>
+            <div>
+              <h2 class="card-title" data-i18n="ios_title">1. Hướng dẫn cài đặt trên iPhone / iPad (iOS)</h2>
+              <p class="card-desc" data-i18n="ios_desc">Cài Userscripts trên Safari để dùng duckchess trực tiếp trên Chess.com &amp; Lichess.</p>
+            </div>
+          </div>
+          <span class="step-badge" data-i18n="ios_badge">Safari iOS</span>
+        </div>
+
+        <div class="video-frame" data-video-slot="ios">
+          <div class="video-placeholder">
+            <span class="play-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <p class="placeholder-title" data-i18n="placeholder_title">Video hướng dẫn iOS sắp được cập nhật</p>
+            <p class="placeholder-sub" data-i18n="placeholder_sub">Video thao tác trực tiếp trên Safari iPhone sẽ hiển thị tại đây.</p>
+          </div>
+        </div>
+
+        <div class="card-foot">
+          <span class="card-note" data-i18n="ios_note">Yêu cầu: Mở link bằng trình duyệt Safari</span>
+          <a class="cta-btn" href="../extension/" data-i18n="ios_cta">Mở trang cài iOS →</a>
+        </div>
+      </article>
+
+      <!-- 2. Windows / PC -->
+      <article class="guide-card" data-platform="pc">
+        <div class="card-head">
+          <div class="card-title-wrap">
+            <span class="plat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3 5.45L10.85 4.38V11.4H3V5.45ZM12.15 4.2L21 3V11.4H12.15V4.2ZM3 12.6H10.85V19.62L3 18.55V12.6ZM12.15 12.6H21V21L12.15 19.8V12.6Z"/></svg>
+            </span>
+            <div>
+              <h2 class="card-title" data-i18n="pc_title">2. Hướng dẫn cài đặt trên Windows / PC &amp; Mac</h2>
+              <p class="card-desc" data-i18n="pc_desc">Cài Extension Chrome / Edge / Cốc Cốc / Firefox hoặc tải bản phần mềm Windows.</p>
+            </div>
+          </div>
+          <span class="step-badge" data-i18n="pc_badge">PC / Mac</span>
+        </div>
+
+        <div class="video-frame" data-video-slot="pc">
+          <div class="video-placeholder">
+            <span class="play-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <p class="placeholder-title" data-i18n="placeholder_title_pc">Video hướng dẫn Windows / PC sắp được cập nhật</p>
+            <p class="placeholder-sub" data-i18n="placeholder_sub_pc">Video hướng dẫn tải và bật tiện ích trên trình duyệt máy tính.</p>
+          </div>
+        </div>
+
+        <div class="card-foot">
+          <span class="card-note" data-i18n="pc_note">Hỗ trợ: Chrome, Edge, Cốc Cốc, Firefox &amp; Windows App</span>
+          <a class="cta-btn" href="../extension/#pc" data-i18n="pc_cta">Mở trang cài PC →</a>
+        </div>
+      </article>
+
+      <!-- 3. Android -->
+      <article class="guide-card" data-platform="android">
+        <div class="card-head">
+          <div class="card-title-wrap">
+            <span class="plat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+            </span>
+            <div>
+              <h2 class="card-title" data-i18n="android_title">3. Hướng dẫn cài đặt trên Android (APK &amp; Trình duyệt)</h2>
+              <p class="card-desc" data-i18n="android_desc">Cài file duckchess.apk độc lập hoặc dùng Extension trên trình duyệt điện thoại.</p>
+            </div>
+          </div>
+          <span class="step-badge" data-i18n="android_badge">Android</span>
+        </div>
+
+        <div class="video-frame" data-video-slot="android">
+          <div class="video-placeholder">
+            <span class="play-ring" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <p class="placeholder-title" data-i18n="placeholder_title_android">Video hướng dẫn Android sắp được cập nhật</p>
+            <p class="placeholder-sub" data-i18n="placeholder_sub_android">Video hướng dẫn cài đặt APK và sử dụng trên điện thoại Android.</p>
+          </div>
+        </div>
+
+        <div class="card-foot">
+          <span class="card-note" data-i18n="android_note">Hỗ trợ: Android APK &amp; Extension (Edge / Firefox)</span>
+          <a class="cta-btn" href="https://github.com/duckconvitt/duckchess-android/releases/latest" target="_blank" rel="noopener" data-i18n="android_cta">Tải Android APK →</a>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="guides.js" defer></script>
+</body>
+</html>
