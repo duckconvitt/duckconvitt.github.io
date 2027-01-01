@@ -11,7 +11,7 @@
 // @match        https://lichess.org/*
 // @match        https://*.lichess.org/*
 // @require      https://duckconvitt.github.io/extension/duckchess-sf19-v277.js
-// @run-at       document-idle
+// @run-at       document-end
 // @inject-into  content
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -4406,7 +4406,7 @@
       }
 
       const mobileCap = isIosOrMobileDevice();
-      const targetInitPages = mobileCap ? 960 : 2048;   // 60 MB on iOS/Mobile vs 128 MB on Desktop
+      const targetInitPages = mobileCap ? 768 : 2048;   // 48 MB on iOS/Mobile vs 128 MB on Desktop
       const targetMaxPages = mobileCap ? 1024 : 4096;   // 64 MB cap on iOS/Mobile (no 2GB Gigacage!) vs 256 MB on Desktop
 
       // Tier 1: Extension URL Mode (MV3 Content Script / Firefox / Edge / Safari Web Extension)
@@ -4461,14 +4461,24 @@
         hasWebAssemblySupport()
       ) {
         try {
-          let [jsText, rawWasmBuf] = await Promise.all([
-            gunzipBase64(embedded.wasmJsGzB64, true),
-            gunzipBase64(embedded.wasmGzB64, false)
-          ]);
+          const wasmJsGzB64 = embedded.wasmJsGzB64;
+          const wasmGzB64 = embedded.wasmGzB64;
           // On iOS/Mobile Safari, immediately release ~3.4 MB UTF-16 Base64 strings from main-thread heap!
           embedded = null;
           if (mobileCap) {
             NS.EMBEDDED_ENGINE = null;
+          }
+          let jsText;
+          let rawWasmBuf;
+          if (mobileCap) {
+            // Sequential decompression halves transient gzip heap peak on iOS WebContent
+            jsText = await gunzipBase64(wasmJsGzB64, true);
+            rawWasmBuf = await gunzipBase64(wasmGzB64, false);
+          } else {
+            [jsText, rawWasmBuf] = await Promise.all([
+              gunzipBase64(wasmJsGzB64, true),
+              gunzipBase64(wasmGzB64, false)
+            ]);
           }
           const cappedBuf = capWasmMemoryBounds(rawWasmBuf, targetInitPages, targetMaxPages);
           rawWasmBuf = null;
@@ -4531,7 +4541,7 @@
           w = new Worker(blobUrl);
           this._worker = w;
 
-          const hashMb = isIosOrMobileDevice() ? 8 : 64;
+          const hashMb = isIosOrMobileDevice() ? 4 : 64;
           let sawUciOk = false;
           w.onmessage = (ev) => {
             const raw = typeof ev.data === "string" ? ev.data : String(ev.data || "");
@@ -4546,6 +4556,7 @@
               if (!sawUciOk && trimmed === "uciok") {
                 sawUciOk = true;
                 try {
+                  w.postMessage("setoption name Threads value 1");
                   w.postMessage(`setoption name Hash value ${hashMb}`);
                   w.postMessage("isready");
                 } catch (_) {
@@ -11858,6 +11869,7 @@
         }
       };
       this._mobileEngineWarmupTimer = null;
+      this._lastUserTapAt = 0;
       const isMobileRuntime =
         NS.EngineService && typeof NS.EngineService.isIosOrMobile === "function"
           ? NS.EngineService.isIosOrMobile()
@@ -11865,7 +11877,7 @@
       if (!isMobileRuntime) {
         this.engine.init().then(this._onEngineReadyUpgrade).catch(() => {});
       } else {
-        this._scheduleMobileEngineWarmup(850);
+        this._scheduleMobileEngineWarmup(this._getMobileWarmupDelayMs());
       }
 
       this._installObservers();
@@ -11875,14 +11887,47 @@
       this._scheduleScan(20);
     }
 
+    _isBotComputerRoute() {
+      try {
+        const p = String((window.location && window.location.pathname) || "").toLowerCase();
+        return p.indexOf("/play/computer") !== -1 || p.indexOf("/bots") !== -1;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    _getMobileWarmupDelayMs() {
+      // On Chess.com /play/computer, Chess.com compiles its own 128MB Bot WASM when tapping Play;
+      // stagger our WASM boot longer so WebKit Jetsam never sees two simultaneous WASM JIT peaks.
+      return this._isBotComputerRoute() ? 4200 : 1600;
+    }
+
+    _canBootMobileEngineNow() {
+      if (document.hidden) return false;
+      if (this.authQuota) {
+        const snap = this.authQuota.getSnapshot(this._activeGateCode);
+        if (!snap || !snap.authenticated) return false;
+        if (!snap.isVip && snap.gamesLeftToday <= 0) return false;
+      }
+      return true;
+    }
+
     _scheduleMobileEngineWarmup(delayMs) {
       if (this.engine.getActiveTier() !== "fallback" || this._mobileEngineWarmupTimer) return;
+      if (!this._canBootMobileEngineNow()) return;
+      const waitMs = Math.max(400, Number(delayMs) || this._getMobileWarmupDelayMs());
       this._mobileEngineWarmupTimer = window.setTimeout(() => {
         this._mobileEngineWarmupTimer = null;
+        if (!this._canBootMobileEngineNow()) return;
+        const sinceTap = Date.now() - (this._lastUserTapAt || 0);
+        if (this._lastUserTapAt > 0 && sinceTap < 2500) {
+          this._scheduleMobileEngineWarmup(2500 - sinceTap + 150);
+          return;
+        }
         if (this._activeBoardEl && this._activeBoardEl.isConnected) {
           this.engine.init().then(this._onEngineReadyUpgrade).catch(() => {});
         }
-      }, Math.max(300, Number(delayMs) || 850));
+      }, waitMs);
     }
 
     _installObservers() {
@@ -11941,10 +11986,20 @@
         });
       };
 
+      const markTap = () => {
+        this._lastUserTapAt = Date.now();
+      };
+      window.addEventListener("pointerdown", markTap, { passive: true, capture: true });
+      window.addEventListener("touchstart", markTap, { passive: true, capture: true });
       window.addEventListener("scroll", onViewportShift, { passive: true, capture: true });
       window.addEventListener("resize", onViewportShift, { passive: true });
       window.addEventListener("pointerup", () => this._scheduleScan(35), { passive: true, capture: true });
       window.addEventListener("touchend", () => this._scheduleScan(35), { passive: true, capture: true });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && this.engine) {
+          this.engine.stop();
+        }
+      });
 
       // Lightweight 950ms heartbeat catches SPA URL changes & silent canvas/DOM swaps
       this._heartbeatTimer = window.setInterval(() => {
@@ -12053,6 +12108,13 @@
         (snap.isVip || snap.gamesLeftToday > 0)
       ) {
         this._activeGateCode = "ALLOWED";
+        if (
+          NS.EngineService &&
+          typeof NS.EngineService.isIosOrMobile === "function" &&
+          NS.EngineService.isIosOrMobile()
+        ) {
+          this._scheduleMobileEngineWarmup(this._getMobileWarmupDelayMs());
+        }
         this.forceSync();
         return;
       }
@@ -12119,7 +12181,7 @@
         typeof NS.EngineService.isIosOrMobile === "function" &&
         NS.EngineService.isIosOrMobile()
       ) {
-        this._scheduleMobileEngineWarmup(850);
+        this._scheduleMobileEngineWarmup(this._getMobileWarmupDelayMs());
       }
 
       // While user is dragging a piece, temporarily hide arrows so the board stays crystal clear
