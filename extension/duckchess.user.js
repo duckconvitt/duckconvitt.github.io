@@ -652,6 +652,12 @@
       payIntlOpeningBtn: "Đang mở trang thanh toán...",
       payIntlWaitHint: "Sau khi thanh toán xong, bàn cờ này sẽ tự động mở khóa VIP trong vài giây!",
       payIntlCheckBtn: "↻ Đã thanh toán? Kiểm tra VIP ngay",
+      payRedeemLabel: "🎁 Có mã kích hoạt?",
+      payRedeemPlaceholder: "Nhập mã (VD: DC1H-XXXX-XXXX)",
+      payRedeemBtn: "Kích hoạt",
+      payRedeemBusy: "Đang xử lý...",
+      payRedeemEmpty: "Vui lòng nhập mã kích hoạt.",
+      payRedeemErr: "Mã kích hoạt không hợp lệ hoặc đã dùng.",
 
       groupEngine: "Cấu hình Engine",
       speedLabel: "Tốc độ đi cờ",
@@ -770,6 +776,12 @@
       payIntlOpeningBtn: "Opening secure checkout...",
       payIntlWaitHint: "Complete Apple Pay / Card checkout in the popup — VIP unlocks here automatically within seconds!",
       payIntlCheckBtn: "↻ Completed payment? Verify VIP now",
+      payRedeemLabel: "🎁 Have an activation code?",
+      payRedeemPlaceholder: "Enter code (e.g. DC1H-XXXX-XXXX)",
+      payRedeemBtn: "Redeem",
+      payRedeemBusy: "Activating...",
+      payRedeemEmpty: "Please enter an activation code.",
+      payRedeemErr: "Invalid or already used activation code.",
 
       groupEngine: "Engine Configuration",
       speedLabel: "Move Speed",
@@ -6070,6 +6082,26 @@
       return true;
     }
 
+    async redeemActivationCode(rawCode) {
+      const vault = getVault(this);
+      const code = String(rawCode || "").trim();
+      if (!vault.token || !code) {
+        return { ok: false, error: "Vui lòng đăng nhập và nhập mã kích hoạt." };
+      }
+      const res = await this._apiRequest("POST", "/api/ext/billing/redeem", { code: code });
+      if (!res || !res.ok || !res.data || !res.data.ok) {
+        return {
+          ok: false,
+          error: (res && res.data && res.data.error) || "Mã kích hoạt không hợp lệ hoặc đã sử dụng."
+        };
+      }
+      this._errorText = null;
+      this._applyQuotaObject(res.data, true);
+      await this._persistAuth();
+      this._emitChange();
+      return { ok: true, quota: this._quota };
+    }
+
     setUpgradeModalOpen(open) {
       const next = Boolean(open);
       this._upgradeModalOpen = next;
@@ -8765,6 +8797,15 @@
     ".dc-select:focus{border-color:rgba(196,240,76,0.78);}",
     "@media (max-width:768px){.dc-select{font-size:14px;}}",
     ".dc-filter-results{display:flex;flex-direction:column;gap:3px;max-height:118px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px;border-radius:8px;background:rgba(16,23,17,0.98);border:1px solid rgba(150,198,62,0.3);}",
+    ".dc-redeem-box{margin-top:8px;padding-top:8px;border-top:1px solid rgba(150,198,62,0.2);display:flex;flex-direction:column;gap:5px;}",
+    ".dc-redeem-lbl{font-size:10.5px;font-weight:700;color:#B8D0A8;}",
+    ".dc-redeem-row{display:flex;align-items:center;gap:6px;}",
+    ".dc-redeem-input{flex:1;min-width:0;padding:5.5px 8px;border-radius:7px;border:1px solid var(--dc-border-ctrl);background:rgba(18,26,19,0.96);color:#F0F7EB;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;outline:none;user-select:text;-webkit-user-select:text;}",
+    ".dc-redeem-input:focus{border-color:rgba(196,240,76,0.75);}",
+    ".dc-redeem-btn{appearance:none;-webkit-appearance:none;flex-shrink:0;padding:6px 10px;border-radius:7px;border:1px solid rgba(182,232,74,0.55);background:rgba(136,192,48,0.24);color:#EAFFAD;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;}",
+    ".dc-redeem-btn:disabled{opacity:0.55;cursor:default;}",
+    ".dc-redeem-msg{font-size:10.5px;font-weight:600;color:#FCA5A5;line-height:1.3;}",
+    ".dc-redeem-msg[data-ok='true']{color:#86EFAC;}",
     ".dc-filter-item{appearance:none;-webkit-appearance:none;text-align:left;width:100%;padding:4.5px 7px;border-radius:6px;border:1px solid transparent;background:rgba(28,39,29,0.68);color:#E5EFE0;font-family:inherit;font-size:10.8px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:5.5px;}",
     ".dc-filter-item:hover,.dc-filter-item[data-picked='true']{background:rgba(132,184,48,0.22);border-color:rgba(196,240,76,0.45);color:#E6F7B8;}",
     ".dc-filter-empty{font-size:10.8px;color:#8EA184;padding:4px 6px;text-align:center;}",
@@ -10462,6 +10503,25 @@
     pay.appendChild(tabs);
     pay.appendChild(this._payVnPaneEl);
     pay.appendChild(this._payIntlPaneEl);
+
+    const redeemBox = createEl(doc, "div", "dc-redeem-box");
+    this._redeemLblEl = createEl(doc, "div", "dc-redeem-lbl", tr("payRedeemLabel", lang));
+    const redeemRow = createEl(doc, "div", "dc-redeem-row");
+    this._redeemInputEl = createEl(doc, "input", "dc-redeem-input");
+    this._redeemInputEl.type = "text";
+    this._redeemInputEl.maxLength = 40;
+    this._redeemInputEl.placeholder = tr("payRedeemPlaceholder", lang);
+    this._redeemInputEl.setAttribute("autocomplete", "off");
+    this._redeemInputEl.setAttribute("spellcheck", "false");
+    this._btnRedeemCode = createEl(doc, "button", "dc-redeem-btn", tr("payRedeemBtn", lang));
+    this._btnRedeemCode.type = "button";
+    redeemRow.appendChild(this._redeemInputEl);
+    redeemRow.appendChild(this._btnRedeemCode);
+    this._redeemMsgEl = createEl(doc, "div", "dc-redeem-msg dc-hidden");
+    redeemBox.appendChild(this._redeemLblEl);
+    redeemBox.appendChild(redeemRow);
+    redeemBox.appendChild(this._redeemMsgEl);
+    pay.appendChild(redeemBox);
     return pay;
   };
 
@@ -10938,6 +10998,59 @@
     this._btnDismissPay.addEventListener("click", closeUpgradeModal);
     this._btnDismissPayIntl.addEventListener("click", closeUpgradeModal);
 
+    const submitRedeemCode = function () {
+      const lang = self._getLang();
+      const rawCode = String(self._redeemInputEl.value || "").trim();
+      if (!rawCode) {
+        self._redeemMsgEl.textContent = tr("payRedeemEmpty", lang);
+        self._redeemMsgEl.removeAttribute("data-ok");
+        self._redeemMsgEl.classList.remove("dc-hidden");
+        return;
+      }
+      const svc = self._getAuthService();
+      if (!svc || typeof svc.redeemActivationCode !== "function") return;
+      self._btnRedeemCode.disabled = true;
+      self._btnRedeemCode.textContent = tr("payRedeemBusy", lang);
+      self._redeemMsgEl.classList.add("dc-hidden");
+      svc
+        .redeemActivationCode(rawCode)
+        .then(function (res) {
+          self._btnRedeemCode.disabled = false;
+          self._btnRedeemCode.textContent = tr("payRedeemBtn", self._getLang());
+          if (res && res.ok) {
+            self._redeemInputEl.value = "";
+            self._redeemMsgEl.classList.add("dc-hidden");
+            self.celebrateVipUnlock();
+            if (typeof svc.setUpgradeModalOpen === "function") {
+              svc.setUpgradeModalOpen(false);
+            }
+          } else {
+            self._redeemMsgEl.textContent = (res && res.error) || tr("payRedeemErr", self._getLang());
+            self._redeemMsgEl.removeAttribute("data-ok");
+            self._redeemMsgEl.classList.remove("dc-hidden");
+          }
+        })
+        .catch(function () {
+          self._btnRedeemCode.disabled = false;
+          self._btnRedeemCode.textContent = tr("payRedeemBtn", self._getLang());
+          self._redeemMsgEl.textContent = tr("payRedeemErr", self._getLang());
+          self._redeemMsgEl.removeAttribute("data-ok");
+          self._redeemMsgEl.classList.remove("dc-hidden");
+        });
+    };
+
+    this._btnRedeemCode.addEventListener("click", function (e) {
+      e.stopPropagation();
+      submitRedeemCode();
+    });
+    this._redeemInputEl.addEventListener("keydown", function (e) {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitRedeemCode();
+      }
+    });
+
     this._btnCheckPayNow.addEventListener("click", function (e) {
       e.stopPropagation();
       self._pollLabelEl.textContent = tr("payCheckingBtn", self._getLang());
@@ -11283,6 +11396,11 @@
     this._btnCopyPayCode.textContent = tr("payCopyBtn", lang);
     this._btnCheckPayNow.textContent = tr("payCheckNowVn", lang);
     this._btnDismissPay.textContent = tr("payLaterBtn", lang);
+    if (this._redeemLblEl) this._redeemLblEl.textContent = tr("payRedeemLabel", lang);
+    if (this._redeemInputEl) this._redeemInputEl.placeholder = tr("payRedeemPlaceholder", lang);
+    if (this._btnRedeemCode && !this._btnRedeemCode.disabled) {
+      this._btnRedeemCode.textContent = tr("payRedeemBtn", lang);
+    }
   };
 
   FloatingHud.prototype._syncControlsFromSettings = function _syncControlsFromSettings() {
@@ -11539,15 +11657,22 @@
     const nameStr = u.displayName || u.username || "DuckChess";
     const codeStr = u.publicCode ? " \u00B7 " + u.publicCode : "";
     this._acctNameEl.textContent = nameStr + codeStr;
+    const vipRemainMs = aq.isVip && aq.vipUntilMs ? Math.max(0, Number(aq.vipUntilMs) - Date.now()) : 0;
+    const shortVipText =
+      aq.isVip && vipRemainMs > 0 && vipRemainMs < 24 * 3600_000
+        ? (lang === "en"
+            ? "VIP \u00B7 " + Math.max(1, Math.ceil(vipRemainMs / 60_000)) + "m left"
+            : "VIP \u00B7 C\u00F2n " + Math.max(1, Math.ceil(vipRemainMs / 60_000)) + " ph\u00FAt")
+        : "";
     this._acctSubEl.textContent = aq.isVip
-      ? tr("acctVipSub", lang, { days: aq.vipDaysLeft })
+      ? (shortVipText || tr("acctVipSub", lang, { days: aq.vipDaysLeft }))
       : tr("acctFreeSub", lang, { left: left, limit: limit });
     this._btnLogout.textContent = tr("acctSignOutBtn", lang);
 
     const isExhausted = !aq.isVip && gateCode === "DAILY_LIMIT_REACHED";
 
     if (aq.isVip) {
-      this._quotaLeftEl.textContent = tr("quotaVipBadge", lang, { days: aq.vipDaysLeft });
+      this._quotaLeftEl.textContent = shortVipText || tr("quotaVipBadge", lang, { days: aq.vipDaysLeft });
       this._quotaLeftEl.setAttribute("data-vip", "true");
       this._quotaLeftEl.removeAttribute("data-low");
       this._quotaLeftEl.removeAttribute("data-empty");
