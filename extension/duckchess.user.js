@@ -9444,8 +9444,10 @@
         chrome.runtime &&
         typeof chrome.runtime.getURL === "function"
       ) {
-        const u = chrome.runtime.getURL("icons/icon128.png");
-        if (u) return u;
+        const u = String(chrome.runtime.getURL("icons/icon128.png") || "");
+        if (u.indexOf("chrome-extension://") === 0 || u.indexOf("moz-extension://") === 0) {
+          return u;
+        }
       }
     } catch (_) {}
     try {
@@ -9455,33 +9457,21 @@
         browser.runtime &&
         typeof browser.runtime.getURL === "function"
       ) {
-        const u = browser.runtime.getURL("icons/icon128.png");
-        if (u) return u;
+        const u = String(browser.runtime.getURL("icons/icon128.png") || "");
+        if (u.indexOf("chrome-extension://") === 0 || u.indexOf("moz-extension://") === 0) {
+          return u;
+        }
       }
     } catch (_) {}
-    if (
-      typeof NS.EMBEDDED_LOGO_DATA_URL === "string" &&
-      NS.EMBEDDED_LOGO_DATA_URL.indexOf("data:image/png;base64,") === 0
-    ) {
-      return NS.EMBEDDED_LOGO_DATA_URL;
-    }
     return "";
   }
 
   /**
-   * Build official DuckChess Brand Mascot (loads exact `icons/icon128.png` in Extension & Userscript,
-   * with an accurate Emerald Mallard Chess-Pedestal vector SVG fallback).
+   * Build official DuckChess Brand Mascot:
+   * - Inline pure-DOM Emerald Mallard Chess-Pedestal vector SVG on Userscripts / iOS Safari (100% immune to Chess.com CSP `img-src 'self'` & COEP)
+   * - `icons/icon128.png` in Chrome/Edge/Firefox MV3 extensions, with automatic `onerror` SVG swap.
    */
-  function buildBrandLogoNode(doc) {
-    const logoUrl = resolveBrandLogoUrl();
-    if (logoUrl) {
-      const img = createEl(doc, "img", "dc-logo-img");
-      img.src = logoUrl;
-      img.alt = "duckchess";
-      img.draggable = false;
-      return img;
-    }
-
+  function buildBrandLogoSvg(doc) {
     const svg = createSvgEl(doc, "svg", {
       viewBox: "0 0 64 64",
       fill: "none"
@@ -9575,6 +9565,23 @@
       })
     );
     return svg;
+  }
+
+  function buildBrandLogoNode(doc) {
+    const logoUrl = resolveBrandLogoUrl();
+    if (logoUrl) {
+      const img = createEl(doc, "img", "dc-logo-img");
+      img.src = logoUrl;
+      img.alt = "duckchess";
+      img.draggable = false;
+      img.addEventListener("error", function () {
+        if (img.parentNode) {
+          img.parentNode.replaceChild(buildBrandLogoSvg(doc), img);
+        }
+      }, { once: true });
+      return img;
+    }
+    return buildBrandLogoSvg(doc);
   }
 
   /**
