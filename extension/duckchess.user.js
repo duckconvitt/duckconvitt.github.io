@@ -3870,7 +3870,7 @@
       }
 
       if (depth <= 0) {
-        return this._quiesce(pos, alpha0, beta, 4, deadline, allowAbort);
+        return this._quiesce(pos, alpha0, beta, 3, deadline, allowAbort);
       }
 
       const moves = pos._getLegalMovesInternal();
@@ -3901,9 +3901,27 @@
     }
 
     _quiesce(pos, alpha0, beta, qDepth, deadline, allowAbort) {
-      if (pos.isInCheck()) {
+      const inCheck = pos.isInCheck();
+      if (inCheck) {
         const evasions = pos._getLegalMovesInternal();
         if (evasions.length === 0) return -95000;
+        // Never allow standPat when in check!
+        if (qDepth <= 0 || (allowAbort && nowMs() >= deadline)) return evaluateStatic(pos);
+        let alpha = alpha0;
+        evasions.sort((a, b) => moveOrderPriority(pos, b) - moveOrderPriority(pos, a));
+        for (let i = 0; i < Math.min(evasions.length, 8); i++) {
+          const score = -this._quiesce(
+            pos.applyMoveUnchecked(evasions[i]),
+            -beta,
+            -alpha,
+            qDepth - 1,
+            deadline,
+            allowAbort
+          );
+          if (score >= beta) return beta;
+          if (score > alpha) alpha = score;
+        }
+        return alpha;
       }
 
       const standPat = evaluateStatic(pos);
@@ -3989,6 +4007,18 @@
   async function gunzipBase64(b64, asText) {
     const gzBytes = base64ToUint8Array(b64);
     if (typeof DecompressionStream === "function" && typeof Response === "function") {
+      // Method A: Blob.stream() — safest on WebKit / iOS Safari 16.4+
+      if (typeof Blob === "function") {
+        try {
+          const blob = new Blob([gzBytes]);
+          if (typeof blob.stream === "function") {
+            const decompressed = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+            const outResp = new Response(decompressed);
+            return asText ? await outResp.text() : await outResp.arrayBuffer();
+          }
+        } catch (_) {}
+      }
+      // Method B: Response(Uint8Array).body.pipeThrough
       const srcResp = new Response(gzBytes);
       if (srcResp.body && typeof srcResp.body.pipeThrough === "function") {
         const decompressed = srcResp.body.pipeThrough(new DecompressionStream("gzip"));
@@ -4134,6 +4164,8 @@
   }
 
   const LOCKED_ENGINE_REQUIRE_URL = "https://duckconvitt.github.io/extension/duckchess-sf19-v277.js";
+  const LOCKED_RAW_WASM_JS_URL = "https://duckconvitt.github.io/extension/engine/stockfish.wasm.js";
+  const LOCKED_RAW_WASM_BIN_URL = "https://duckconvitt.github.io/extension/engine/stockfish.wasm";
 
   function isIosOrMobileDevice() {
     try {
@@ -4260,6 +4292,101 @@
   }
 
   let _cachedRemoteEnginePayload = null;
+  let _cachedRawWasmPayload = null;
+
+  function fetchBinaryViaSingleGm(gmFn, url) {
+    return new Promise((resolve) => {
+      if (typeof gmFn !== "function") {
+        resolve(null);
+        return;
+      }
+      let done = false;
+      const finish = (buf) => {
+        if (done) return;
+        done = true;
+        resolve(buf || null);
+      };
+      const timer = setTimeout(() => finish(null), 20000);
+      try {
+        const maybePromise = gmFn({
+          method: "GET",
+          url: url,
+          responseType: "arraybuffer",
+          timeout: 18000,
+          onload: (res) => {
+            clearTimeout(timer);
+            if (res && res.status >= 200 && res.status < 300) {
+              const r = res.response;
+              if (r instanceof ArrayBuffer && r.byteLength > 100000) {
+                finish(r);
+                return;
+              }
+              if (r && r.buffer instanceof ArrayBuffer && r.byteLength > 100000) {
+                finish(r.buffer.slice(r.byteOffset || 0, (r.byteOffset || 0) + r.byteLength));
+                return;
+              }
+            }
+            finish(null);
+          },
+          onerror: () => {
+            clearTimeout(timer);
+            finish(null);
+          },
+          ontimeout: () => {
+            clearTimeout(timer);
+            finish(null);
+          }
+        });
+        if (maybePromise && typeof maybePromise.then === "function") {
+          maybePromise
+            .then((res) => {
+              clearTimeout(timer);
+              if (res && res.status >= 200 && res.status < 300) {
+                const r = res.response;
+                if (r instanceof ArrayBuffer && r.byteLength > 100000) {
+                  finish(r);
+                } else if (r && r.buffer instanceof ArrayBuffer && r.byteLength > 100000) {
+                  finish(r.buffer.slice(r.byteOffset || 0, (r.byteOffset || 0) + r.byteLength));
+                }
+              }
+            })
+            .catch(() => {
+              clearTimeout(timer);
+              finish(null);
+            });
+        }
+      } catch (_) {
+        clearTimeout(timer);
+        finish(null);
+      }
+    });
+  }
+
+  async function fetchRemoteBinaryViaGm(url) {
+    if (typeof fetch === "function") {
+      try {
+        const resp = await fetch(url, { mode: "cors", cache: "force-cache", credentials: "omit" });
+        if (resp && resp.ok) {
+          const ab = await resp.arrayBuffer();
+          if (ab && ab.byteLength > 100000) return ab;
+        }
+      } catch (_) {}
+    }
+    const gmLegacy = typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
+    const gmModern =
+      typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function"
+        ? GM.xmlHttpRequest.bind(GM)
+        : null;
+    if (gmLegacy) {
+      const ab = await fetchBinaryViaSingleGm(gmLegacy, url);
+      if (ab) return ab;
+    }
+    if (gmModern && gmModern !== gmLegacy) {
+      const ab = await fetchBinaryViaSingleGm(gmModern, url);
+      if (ab) return ab;
+    }
+    return null;
+  }
 
   function fetchViaSingleGm(gmFn, url) {
     return new Promise((resolve) => {
@@ -4368,6 +4495,7 @@
       this._deferredBootTimer = null;
       this._readyListeners = [];
       this._tier = "fallback";
+      this._bootDiag = "boot";
       this._bootPromise = null;
 
       this._configuredSkill = -1;
@@ -4434,6 +4562,10 @@
 
     getActiveTier() {
       return this._workerReady ? this._tier : "fallback";
+    }
+
+    getBootDiag() {
+      return this._workerReady ? `ok:${this._tier}` : (this._bootDiag || "boot");
     }
 
     onReady(listener) {
@@ -4529,7 +4661,49 @@
         } catch (_) {}
       }
 
-      // Tier 2: Embedded / @require / Remote-Fetched Gzip-Base64 WASM Mode (.user.js on iOS Safari Userscripts / Tampermonkey)
+      // Tier 2a: Direct Raw Binary Stockfish 19 WASM fetch (0 Base64, 0 Regex, 0 DecompressionStream!)
+      if (
+        !NS.EMBEDDED_ENGINE &&
+        !_cachedRemoteEnginePayload &&
+        hasWebAssemblySupport()
+      ) {
+        try {
+          if (!_cachedRawWasmPayload) {
+            const rawJsText = await fetchRemoteTextViaGm(LOCKED_RAW_WASM_JS_URL);
+            const rawWasmBin = rawJsText ? await fetchRemoteBinaryViaGm(LOCKED_RAW_WASM_BIN_URL) : null;
+            if (rawJsText && rawWasmBin && rawWasmBin.byteLength > 500000) {
+              _cachedRawWasmPayload = { jsText: rawJsText, wasmBuf: rawWasmBin };
+            } else {
+              this._bootDiag = rawJsText ? "rbin0" : "rjs0";
+            }
+          }
+          if (_cachedRawWasmPayload) {
+            const rJs = _cachedRawWasmPayload.jsText;
+            const rClone = _cachedRawWasmPayload.wasmBuf.slice(0);
+            const rCapped = capWasmMemoryBounds(rClone, targetInitPages, targetMaxPages);
+            if (canUseBlobWorker) {
+              const ok = await this._spawnAndHandshakeWasmBlobWorker(rJs, rCapped, "wasm-raw");
+              if (ok) {
+                this._bootDiag = "ok:wasm-raw";
+                return this._tier;
+              }
+              this._bootDiag = "rwrk";
+            }
+            const rClone2 = _cachedRawWasmPayload.wasmBuf.slice(0);
+            const rCapped2 = capWasmMemoryBounds(rClone2, targetInitPages, targetMaxPages);
+            const inProcRawOk = await this._spawnAndHandshakeInProcessWasm(rJs, rCapped2, "wasm-inproc");
+            if (inProcRawOk) {
+              this._bootDiag = "ok:wasm-inproc";
+              return this._tier;
+            }
+            this._bootDiag = (this._bootDiag ? this._bootDiag + "|" : "") + "rinp";
+          }
+        } catch (err) {
+          this._bootDiag = "rerr:" + String((err && err.name) || "e").slice(0, 8);
+        }
+      }
+
+      // Tier 2b: Embedded / @require / Remote-Fetched Gzip-Base64 WASM Mode (.user.js on iOS Safari Userscripts / Tampermonkey)
       let embedded = NS.EMBEDDED_ENGINE || _cachedRemoteEnginePayload;
       if (
         (!embedded || !embedded.wasmGzB64) &&
@@ -4542,7 +4716,14 @@
           if (wasmJsGzB64 && wasmGzB64) {
             embedded = { wasmJsGzB64, wasmGzB64 };
             _cachedRemoteEnginePayload = embedded;
+          } else {
+            this._bootDiag = "b64:0";
           }
+        } else {
+          const hasGm =
+            typeof GM_xmlhttpRequest === "function" ||
+            (typeof GM !== "undefined" && GM && typeof GM.xmlHttpRequest === "function");
+          this._bootDiag = hasGm ? "dl0" : "gm0";
         }
       }
       if (
@@ -4575,22 +4756,30 @@
             const ok = await this._spawnAndHandshakeWasmBlobWorker(jsText, cappedBuf, "wasm-embedded");
             if (ok) {
               jsText = "";
+              this._bootDiag = "ok:wasm-embedded";
               if (mobileCap) NS.EMBEDDED_ENGINE = null;
               return this._tier;
             }
+            this._bootDiag = "ewrk";
           }
 
-          // Tier 2b: In-Process Stockfish 19 WASM fallback when Safari WebExtension content scripts
+          // Tier 2c: In-Process Stockfish 19 WASM fallback when Safari WebExtension content scripts
           // block `new Worker(blobUrl)` (`WebKitBlobResource error 1` / `safari-web-extension://` isolation)
           const freshRawWasm = await gunzipBase64(wasmGzB64, false);
           cappedBuf = capWasmMemoryBounds(freshRawWasm, targetInitPages, targetMaxPages);
           const inProcOk = await this._spawnAndHandshakeInProcessWasm(jsText, cappedBuf, "wasm-inproc");
           jsText = "";
           if (inProcOk) {
+            this._bootDiag = "ok:wasm-inproc";
             if (mobileCap) NS.EMBEDDED_ENGINE = null;
             return this._tier;
           }
-        } catch (_) {}
+          this._bootDiag = (this._bootDiag ? this._bootDiag + "|" : "") + "einp";
+        } catch (err) {
+          this._bootDiag = "gz:" + String((err && err.name) || "e").slice(0, 8);
+        }
+      } else if (!hasWebAssemblySupport()) {
+        this._bootDiag = "nowa";
       }
 
       if (canUseBlobWorker && embedded && typeof embedded.jsGzB64 === "string" && embedded.jsGzB64.length > 0) {
@@ -10427,8 +10616,13 @@
     // GROUP 1: Engine Configuration (Move Speed + Engine Strength ELO + Hint Mode)
     // =========================================================================
     const engineGroup = createEl(doc, "div", "dc-group");
+    const engineHdrRow = createEl(doc, "div", "dc-lbl-row");
     this._groupEngineHdrEl = createEl(doc, "div", "dc-group-hdr", tr("groupEngine", lang));
-    engineGroup.appendChild(this._groupEngineHdrEl);
+    this._engineDiagBadgeEl = createEl(doc, "span", "dc-val-highlight", "SF19");
+    this._engineDiagBadgeEl.style.fontSize = "9.5px";
+    engineHdrRow.appendChild(this._groupEngineHdrEl);
+    engineHdrRow.appendChild(this._engineDiagBadgeEl);
+    engineGroup.appendChild(engineHdrRow);
 
     // 1A. Move Speed Selector (Fast · Balanced · Deep)
     const speedSec = createEl(doc, "div", "dc-sec");
@@ -11928,6 +12122,20 @@
     } else {
       this._quickSpeedBtn.classList.remove("dc-hidden");
     }
+    const engTier = st.engineTier || "";
+    const engDiag = st.engineDiag || "";
+    if (this._engineDiagBadgeEl) {
+      if (engTier && engTier.indexOf("wasm") !== -1) {
+        this._engineDiagBadgeEl.textContent = "SF19 \u00B7 " + engTier.replace("wasm-", "");
+        this._engineDiagBadgeEl.style.color = "#C1F178";
+      } else if (engDiag) {
+        this._engineDiagBadgeEl.textContent = "JS [" + engDiag + "]";
+        this._engineDiagBadgeEl.style.color = "#FCA5A5";
+      }
+    }
+    if (engTier === "fallback" && engDiag && gateCode === "ALLOWED") {
+      subParts.unshift("\u26A0 JS [" + engDiag + "]");
+    }
     this._subLineEl.textContent = subParts.join(" \u00B7 ");
 
     // Collapsed bubble mini badge
@@ -12880,6 +13088,8 @@
         isMyTurn: synced.isMyTurn,
         isAnalyzing: isGateBlocked ? false : this._isAnalyzing,
         statusText: statusText,
+        engineTier: this.engine ? this.engine.getActiveTier() : "fallback",
+        engineDiag: this.engine && typeof this.engine.getBootDiag === "function" ? this.engine.getBootDiag() : "",
         boardRect: boardRect,
         authQuota: aqSnap
       });
